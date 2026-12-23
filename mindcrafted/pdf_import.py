@@ -37,9 +37,14 @@ class PDFImportResult:
     characters: int
     sections: int
     truncated: bool = False
+    # [character offset in markdown, page number], ascending; empty pages need OCR.
+    page_map: tuple[tuple[int, int], ...] = ()
+    pages_without_text: tuple[int, ...] = ()
 
     def as_dict(self) -> dict:
         return {
+            "pageMap": [list(entry) for entry in self.page_map],
+            "pagesWithoutText": list(self.pages_without_text),
             "markdown": self.markdown,
             "filename": self.filename,
             "pages": self.pages,
@@ -216,8 +221,9 @@ def _as_paragraphs(lines: list[str]) -> list[str]:
     for line in lines:
         if _BULLET_RE.match(line):
             flush()
-            item = _BULLET_RE.sub("", line, count=1).strip()
-            blocks.append(f"- {item}")
+            # A numbered step keeps its number: the order is part of the content.
+            item = line if line[0].isdigit() else "- " + _BULLET_RE.sub("", line, count=1).strip()
+            blocks.append(item)
             continue
         if _looks_like_heading(line):
             flush()
@@ -299,6 +305,23 @@ def pages_to_markdown(pages: list[str], filename: str, metadata_title: str = "")
     return "\n".join(rendered).strip() + "\n"
 
 
+def map_pages(markdown: str, pages: list[str]) -> tuple[tuple[int, int], ...]:
+    """Locate where each page's own lines start in the reflowed text; unmatched pages are omitted."""
+    entries, cursor = [], 0
+    for number, page in enumerate(pages, 1):
+        found = None
+        for line in _normalized_lines(page):
+            probe = _BULLET_RE.sub("", line, count=1).strip()[:60]
+            if len(probe) >= 12 and (position := markdown.find(probe, cursor)) >= 0:
+                found = min(position, found) if found is not None else position
+                if found <= cursor + 200:
+                    break
+        if found is not None:
+            entries.append((found, number))
+            cursor = found
+    return tuple(entries)
+
+
 def import_pdf(data: bytes, filename: str) -> PDFImportResult:
     filename = _safe_filename(filename)
     validate_pdf(data, filename)
@@ -315,4 +338,6 @@ def import_pdf(data: bytes, filename: str) -> PDFImportResult:
         characters=len(markdown),
         sections=len(re.findall(r"^## ", markdown, re.MULTILINE)),
         truncated=truncated,
+        page_map=map_pages(markdown, pages),
+        pages_without_text=tuple(n for n, page in enumerate(pages, 1) if sum(c.isalnum() for c in page) < 20),
     )

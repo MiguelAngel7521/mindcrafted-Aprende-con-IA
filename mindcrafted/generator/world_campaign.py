@@ -58,10 +58,12 @@ def assemble_campaign(packages, course_id="local_campaign", title=None, *, devel
     return result
 
 
-def write_campaign(package, output_dir, *, screenshot=None):
+def write_campaign(package, output_dir, *, screenshot=None, sources=None):
     """All gameplay data commit together in game.pkg.json; HTML is a portable export."""
     campaign = package["campaign"]
     schema_check(campaign, CAMPAIGN_SCHEMA)
+    if sources is not None and [hashlib.sha256(s.encode()).hexdigest() for s in sources] != [r["sourceHash"] for r in campaign["regions"]]:
+        raise ValueError("El material no corresponde a las regiones de la campaña")
     for index, region in enumerate(campaign['regions']):
         if region.get('adaptive'):
             from .adaptive_difficulty import verify_catalog
@@ -91,7 +93,9 @@ def write_campaign(package, output_dir, *, screenshot=None):
             trace.append({"type": "region", "index": index})
         # Source membership was checked in the individual publication gate. Here
         # the preserved literal evidence lets us verify spatial/runtime composition.
-        source = "\n".join(e["quote"] for e in package["regionKnowledge"][index]["evidence"])
+        # Numbered steps only mean an order inside their list, so callers that still
+        # hold the original material pass it; its hash was compared above.
+        source = sources[index] if sources is not None else "\n".join(e["quote"] for e in package["regionKnowledge"][index]["evidence"])
         report = validate_world(region["world"], source)
         if not report["ok"]:
             raise ValueError("Región inválida al componer: " + "; ".join(report["errors"]))

@@ -7,6 +7,7 @@ recomputed before use. Unsupported prose yields fewer edges, never invented ones
 from dataclasses import dataclass
 import hashlib
 import re
+import unicodedata
 
 MAX_SOURCE_CHARS = 60000
 MAX_RELATIONS = 512
@@ -49,6 +50,7 @@ CHAIN_START = re.compile(r'^(?:primero|en primer lugar|first|firstly)\b[,:]?\s*'
 CHAIN_LINK = re.compile(r'\s*(?:,|\by\b|\band\b|:)?\s*\b(?:luego|después|a continuación|entonces|seguidamente|finalmente|por último|then|next|after that|finally|lastly)\b[,:]?\s*', re.I)
 STEP_LINE = re.compile(r'^[ \t]*(?P<cue>(?:paso|etapa|fase|step|stage|phase)\s+)?(?P<n>\d{1,2})\s*[.):-]\s+(?P<text>\S[^\n]{2,160})$', re.I | re.M)
 PROCESS_CUE = re.compile(r'\b(?:pasos?|etapas?|fases?|procesos?|ciclos?|secuencias?|procedimientos?|algoritmos?|steps?|stages?|phases?|process|procedure|cycle|sequence)\b', re.I)
+BULLET_LIST = re.compile(r'^[ \t]*(?:[•*-]\s+)?(?P<head>[^\n:.;]{3,80}):[ \t]*(?P<items>(?:\n[ \t]*[•*-][ \t]+[^\n:]{2,80}(?=\n|$)){2,12})', re.M)
 MAX_LABEL_WORDS = 9
 NUMBER = re.compile(r'\b(?:\d+(?:[.,]\d+)?|cero|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|zero|two|three|four|five|six|seven|eight|nine|ten)\b', re.I)
 
@@ -64,6 +66,12 @@ def _id(kind, text):
 def term(text):
     """A label without leading articles or trailing punctuation; still literal text."""
     return ARTICLE.sub('', text.strip(' \t\r,:;()"«»')).strip()
+
+
+def label_key(label):
+    """Compare labels across number, accents and case: 'Mamíferos' and 'mamífero' are one group."""
+    plain = ''.join(c for c in unicodedata.normalize('NFD', term(label).casefold()) if not unicodedata.combining(c))
+    return ' '.join(re.sub(r'(?<=[nrldz])es$|(?<=[aeiou])s$', '', word) for word in re.findall(r'\w+', plain))
 
 
 def _labels(*values):
@@ -89,6 +97,17 @@ def membership(quote):
     if listed and (len(members) < 2 or len(category.split()) > 5 or PREDICATE.search(match['members'])):
         return None
     return {'category': category, 'members': members, 'reason': reason}
+
+
+def _bullet_groups(source):
+    """'Mamíferos:' followed by bullets states the same membership as one sentence."""
+    for match in BULLET_LIST.finditer(source):
+        category = term(GROUP_HEAD.sub('', match['head'].strip()))
+        members = list(dict.fromkeys(term(re.sub(r'^[ \t]*[•*-][ \t]+', '', line)).rstrip('.') for line in match['items'].strip('\n').splitlines()))
+        if (len(members) >= 2 and len(category.split()) <= 5 and _labels(category, *members)
+                and not PROCESS_CUE.search(match['head']) and not any(PREDICATE.search(m) for m in members)
+                and category.casefold() not in {m.casefold() for m in members}):
+            yield {'category': category, 'members': members, 'reason': None}, match.start('head'), match.end('items')
 
 
 def precedence(quote):
@@ -206,6 +225,20 @@ def build_structure_graph(source):
         relations.append(relation)
         if len(relations) > MAX_RELATIONS:
             raise ValueError('SOURCE_BOUNDS_ERROR: too many grounded relations')
+    for group, start, end in _bullet_groups(source):
+        quote = source[start:end]
+        text = normalized(quote)
+        if text in seen:
+            continue
+        seen.add(text)
+        subject, target = (_id('concept', normalized(v)) for v in (group['members'][0], group['category']))
+        concepts.setdefault(subject, {'id': subject, 'label': group['members'][0]})
+        concepts.setdefault(target, {'id': target, 'label': group['category']})
+        relations.append({'id': _id('relation', text), 'subject': subject, 'object': target, 'predicate': 'pertenece a',
+                          'features': ['classification'], 'membership': group,
+                          'evidence': {'start': start, 'end': end, 'quote': quote}})
+        if len(relations) > MAX_RELATIONS:
+            raise ValueError('SOURCE_BOUNDS_ERROR: too many grounded relations')
     for before, after, start, end in _process_steps(source):
         before, after, quote = term(before), term(after), source[start:end]
         text = normalized(quote)
@@ -268,7 +301,7 @@ def sequence_depth(relations):
     following = {}
     for r in relations:
         if 'order' in r:
-            before, after = (r['order'][k].casefold() for k in ('before', 'after'))
+            before, after = (label_key(r['order'][k]) for k in ('before', 'after'))
             following.setdefault(before, set()).add(after)
             following.setdefault(after, set())
     depth, pending = dict.fromkeys(following, 1), dict.fromkeys(following, 0)
@@ -298,8 +331,8 @@ def extract_features(graph, source, objective):
                                    for tag in ('connection', 'resource', 'configuration', 'quantifiedCapacity',
                                                'classification', 'sequence')}
     groups = [r['membership'] for r in relations if 'membership' in r]
-    features.update(categoryCount=len({g['category'].casefold() for g in groups}),
-                    memberCount=len({m.casefold() for g in groups for m in g['members']}),
+    features.update(categoryCount=len({label_key(g['category']) for g in groups}),
+                    memberCount=len({label_key(m) for g in groups for m in g['members']}),
                     criterionCount=sum(g['reason'] is not None for g in groups),
                     sequenceDepth=sequence_depth(relations))
     features.update(conceptCount=len({r[k] for r in relations for k in ('subject', 'object')}),

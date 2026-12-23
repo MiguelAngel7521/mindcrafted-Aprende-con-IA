@@ -12,7 +12,7 @@ Usage:
     # OR: bash start.sh (sets PYTHONPATH for you)
 
 Environment variables (set in .env):
-    API_KEY         Your OpenAI-compatible API key (required unless you paste a key in the Studio)
+    API_KEY         Your OpenAI-compatible API key (optional: without it adventures are built locally)
                     Aliases also work: OPENROUTER_API_KEY, OPENROUTER_API_KEY_studio
     API_BASE_URL    API base URL (default: https://openrouter.ai/api/v1); alias STUDIO_AI_BASE_URL
     MODEL           Model name (default: google/gemini-3-flash-preview); alias STUDIO_MODEL
@@ -73,6 +73,7 @@ def _unify_ai_env_aliases() -> None:
 _unify_ai_env_aliases()
 
 import asyncio
+from contextlib import asynccontextmanager
 import contextvars
 import io
 import json
@@ -152,7 +153,20 @@ class _PollFilter(_logging.Filter):
 _logging.getLogger("uvicorn.access").addFilter(_PollFilter())
 
 # ── FastAPI app ──────────────────────────────────────────────────────────────
-app = FastAPI(title="MindCrafted")
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    global _ai_client
+    _prune_registry()
+    if not API_KEY:
+        print("[AVISO] Sin API_KEY: las aventuras se crearán con el generador local, sin asistente de IA.", flush=True)
+    print(f"[MindCrafted] Estudio listo en http://localhost:{os.environ.get('PORT', 8000)}/", flush=True)
+    yield
+    client, _ai_client = _ai_client, None
+    if client:
+        await client.aclose()
+
+
+app = FastAPI(title="MindCrafted", lifespan=_lifespan)
 _cors_origins = [
     origin.strip()
     for origin in os.environ.get(
@@ -177,21 +191,6 @@ async def _security_headers(request: Request, call_next):
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     return response
-
-@app.on_event("startup")
-async def _startup():
-    _prune_registry()
-    if not API_KEY:
-        print("[AVISO] API_KEY no está configurada. Agrégala a .env para habilitar la generación.", flush=True)
-    print(f"[MindCrafted] Estudio listo en http://localhost:{os.environ.get('PORT', 8000)}/", flush=True)
-
-@app.on_event("shutdown")
-async def _shutdown():
-    global _ai_client
-    if _ai_client:
-        try: await _ai_client.aclose()
-        except Exception: pass
-        _ai_client = None
 
 
 # ── Job Manager ──────────────────────────────────────────────────────────────
@@ -518,6 +517,8 @@ def _course_entry_from_manifest(course_id: str, manifest: dict) -> dict:
         "total_lessons": len([g for g in games if g.get("status") == "success"]),
         "created_at": manifest.get("generated_at", ""),
         "tags": meta.get("tags", []),
+        "play_url": f"/play?course={course_id}" if manifest.get("campaign") else f"/courses/{course_id}/",
+        "mode": manifest.get("mode", "ai"),
     }
 
 def _discover_courses_from_disk() -> list[dict]:
@@ -724,6 +725,71 @@ async def _run_generation(
         _current_job_id_ctx.set(None)
 
 
+# ── Local campaign (no AI provider) ──────────────────────────────────────────
+STUDENT_ERRORS = {
+    "MATERIAL_WITHOUT_STRUCTURE": "Tus apuntes no describen grupos, procesos ni relaciones suficientes para crear retos. Añade ejemplos con su motivo o los pasos de un proceso.",
+    "SOURCE_BOUNDS_ERROR": "Una de las secciones es demasiado larga. Divídela con títulos «## …».",
+}
+AI_NOTICE = "El asistente de IA no estuvo disponible, así que creamos la aventura directamente con tus apuntes."
+
+
+def _student_error(error: Exception) -> str:
+    """The cause in plain words; the technical detail stays in the server log."""
+    text = str(error)
+    return next((message for code, message in STUDENT_ERRORS.items() if code in text),
+                "No pudimos comprobar que la aventura se pueda terminar, así que no la publicamos. Revisa los apuntes e inténtalo de nuevo.")
+
+
+async def _run_local_generation(jid: str, content: dict, *, notice: str | None = None):
+    """Material → proven campaign using only deterministic code."""
+    from .generator.source_campaign import build_campaign
+    from .text_import import clean_lessons
+
+    course_id = job_mgr.get(jid)["course_id"]
+    out_dir = COURSES_DIR / course_id
+    course = content["course"]
+    steps = 0
+
+    def progress(message: str):
+        nonlocal steps
+        steps += 1
+        job_mgr.log(jid, json.dumps({"type": "progress", "label": message, "pct": min(92, 12 + steps * 14)}, ensure_ascii=False))
+
+    try:
+        lessons = clean_lessons(content["chunks"])
+        manifest, campaign = await asyncio.to_thread(
+            build_campaign, lessons, course_id, course["title"], out_dir / "campaign",
+            difficulty=course.get("difficulty", "normal"), progress=progress)
+        games = [{"chunk_id": r["id"], "title": r["world"]["title"], "status": "success", "puzzle_count": len(r["world"]["puzzles"]),
+                  "mechanics": sorted({p["archetype"] for p in r["world"]["puzzles"]})} for r in campaign["campaign"]["regions"]]
+        document = {"course": course, "games": games, "campaign": manifest, "mode": "local",
+                    "boss_status": "complete" if campaign["campaign"]["regions"][-1]["world"].get("bosses") else "none",
+                    "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        (out_dir / "course-manifest.json").write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
+        _upsert_course(_course_entry_from_manifest(course_id, document))
+        job_mgr.done(jid, result={"course_id": course_id, "mode": "local", "notice": notice, "partial": False, "games": games,
+                                  "boss_status": document["boss_status"], "play_url": f"/play?course={course_id}"})
+    except Exception as error:
+        print(f"[{course_id}] ERROR local: {type(error).__name__}: {error}", file=_REAL_STDERR, flush=True)
+        if out_dir.is_dir() and not (out_dir / "course-manifest.json").exists():
+            shutil.rmtree(out_dir)
+        job_mgr.done(jid, error=_student_error(error))
+
+
+async def _run_ai_or_local(jid: str, content: dict, **provider):
+    """A provider outage never leaves the student without an adventure."""
+    await _run_generation(jid, content, **provider)
+    job = job_mgr.get(jid)
+    if job["status"] != "failed":
+        return
+    print(f"[{job['course_id']}] IA no disponible: {job['error']}", file=_REAL_STDERR, flush=True)
+    out_dir = COURSES_DIR / job["course_id"]
+    if out_dir.is_dir():
+        shutil.rmtree(out_dir)  # Only rejected candidates of this same, never published, course.
+    job.update(status="running", error=None)
+    await _run_local_generation(jid, content, notice=AI_NOTICE)
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # API Routes
 # ══════════════════════════════════════════════════════════════════════════════
@@ -824,6 +890,49 @@ async def parse_md_text(body: dict):
     return parse_markdown(md)
 
 
+@app.post("/api/import-text")
+async def import_text_document(request: Request, filename: str = "apuntes.txt"):
+    """Recibe un archivo .txt o .md y devuelve Markdown listo para revisar."""
+    from .text_import import MAX_TEXT_BYTES, TextImportError, import_text
+
+    data = await _read_limited_upload(request, MAX_TEXT_BYTES, "El archivo")
+    try:
+        return import_text(data, filename).as_dict()
+    except TextImportError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/api/v2/analyze")
+async def analyze_material(body: dict):
+    """What the material supports, with the exact words behind each claim. Uses no AI."""
+    from .generator.source_analysis import analyze
+    from .text_import import as_single_lesson, clean_lessons
+
+    text = body.get("markdown", "")
+    if not isinstance(text, str) or not text.strip():
+        raise HTTPException(400, "Escribe o sube tus apuntes para continuar")
+    if len(text) > MAX_MARKDOWN_CHARS:
+        raise HTTPException(413, f"El material supera {MAX_MARKDOWN_CHARS:,} caracteres. Usa una parte más corta.")
+    if sum(c.isalpha() for c in text) < 60:
+        raise HTTPException(422, "Hay muy poco texto. Necesitamos al menos un párrafo de apuntes.")
+    page_map = body.get("pageMap") or []
+    if (not isinstance(page_map, list) or len(page_map) > 500
+            or any(not isinstance(e, list) or len(e) != 2 or any(type(n) is not int or n < 0 for n in e) for e in page_map)):
+        raise HTTPException(400, "Las páginas del documento no son válidas")
+    missing = body.get("pagesWithoutText") or []
+    if not isinstance(missing, list) or len(missing) > 500 or any(type(n) is not int for n in missing):
+        raise HTTPException(400, "Las páginas del documento no son válidas")
+    parsed = parse_markdown(text)
+    course = parsed["course"]
+    course["title"] = (course["title"] or str(body.get("name") or "").strip() or "Mi aventura")[:200]
+    chunks = clean_lessons(parsed["chunks"] or as_single_lesson(text, course["title"]))[:MAX_GAME_CHUNKS]
+    if not chunks:
+        raise HTTPException(422, "No encontramos texto de apuntes debajo de los títulos")
+    review = analyze(chunks, name=str(body.get("name") or course["title"])[:220], markdown=text, page_map=page_map,
+                     pages_without_text=missing, truncated=body.get("truncated") is True, has_ai=bool(API_KEY) or body.get("hasAi") is True)
+    return {"review": review, "content": {"course": course, "chunks": chunks}}
+
+
 @app.post("/api/import-pdf")
 async def import_pdf_document(request: Request, filename: str = "documento.pdf"):
     """Recibe bytes PDF sin multipart y devuelve Markdown listo para revisar."""
@@ -883,7 +992,7 @@ async def generate(body: dict):
     status_msg = "Generando una nueva práctica para este curso…" if resumed else "Iniciando generación…"
     job_mgr.log(jid, json.dumps({"type": "info", "label": "status", "value": status_msg}))
 
-    asyncio.create_task(_run_generation(
+    _spawn(_run_generation(
         jid, content, locale=locale,
         api_key=api_key, base_url=base_url, model=model,
     ))
@@ -1049,12 +1158,50 @@ async def get_campaign_manifest(course_id: str):
 
 @app.post("/api/v2/generate")
 async def generate_v2(body: dict):
+    """World V2 campaign. mode: auto (AI when configured, otherwise local), ai or local."""
     from copy import deepcopy
-    body = deepcopy(body)
-    content = body.get("content")
+
+    mode = body.get("mode", "auto")
+    if mode not in ("auto", "ai", "local"):
+        raise HTTPException(400, "El modo de creación no es válido")
+    content = deepcopy(body.get("content"))
     if isinstance(content, dict) and isinstance(content.get("course"), dict):
         content["course"]["gameplay"] = "world"
-    return await generate(body)
+    api_key, base_url, model = _resolve_ai_config(body)
+    if mode == "ai" or mode == "auto" and isinstance(api_key, str) and api_key.strip():
+        if mode == "ai":
+            return await generate(dict(body, content=content))
+        content = _validate_generation_content(content)
+        course_id = _new_course_id(body)
+        jid = job_mgr.create(course_id)
+        _spawn(_run_ai_or_local(jid, content, api_key=api_key, base_url=base_url, model=model))
+        return {"job_id": jid, "course_id": course_id, "mode": "ai"}
+    if isinstance(content, dict) and isinstance(content.get("chunks"), list):
+        # A short section is skipped by the local builder, never a reason to reject the rest.
+        content["chunks"] = [c for c in content["chunks"] if not isinstance(c, dict) or len(str(c.get("content", "")).strip()) >= 60]
+    content = _validate_generation_content(content)
+    course_id = _new_course_id(body)
+    jid = job_mgr.create(course_id)
+    _spawn(_run_local_generation(jid, content))
+    return {"job_id": jid, "course_id": course_id, "mode": "local"}
+
+
+def _new_course_id(body: dict) -> str:
+    course_id = _safe_course_id(body.get("course_id") or f"aventura-{uuid.uuid4().hex[:10]}")
+    if (COURSES_DIR / course_id).exists():
+        raise HTTPException(409, "Ya existe una aventura con ese identificador")
+    return course_id
+
+
+_tasks: set[asyncio.Task] = set()
+
+
+def _spawn(coroutine) -> None:
+    """Keep a reference: the event loop alone may discard a running task."""
+    task = asyncio.create_task(coroutine)
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
 
 # ── Config info endpoint ──────────────────────────────────────────────────────
 @app.get("/api/config")
