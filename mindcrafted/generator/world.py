@@ -55,6 +55,17 @@ def layout(puzzle):
     return [(c, kind, *grid[j]) for j, (c, kind) in enumerate(named)]
 
 
+def scatter(pid, *, guardian=False):
+    """Solid scenery cells of one district. Isolated by design, so nothing can be enclosed."""
+    upper = [(2, 3), (5, 3), (8, 2), (3, 6), (7, 6)]
+    lower = [(2, 12), (5, 13), (8, 12), (3, 16), (7, 16)]
+    seed = hashlib.sha256(pid.encode()).digest()
+    chosen = [spot for group, start in ((upper, 0), (lower, 8)) for spot in sorted(group, key=lambda s: seed[start + group.index(s)])[:3]]
+    if guardian:  # Two joined cells mark where the encounter's guardian stands.
+        chosen = [(4, 4), (5, 4)] + [spot for spot in chosen if spot in lower]
+    return chosen
+
+
 def compile_puzzle_spec(blueprint, region_id, index, difficulty="normal", prerequisites=()):
     puzzle = deepcopy(blueprint)
     pid = puzzle["id"]
@@ -97,6 +108,8 @@ def compile_world(blueprint, source, world_id="learning_world", *, difficulty="n
         mentor = character(puzzle["archetype"])["name"]
         for y in range(1, height - 1):
             tiles[y][base + 21] = "." if y == 9 else "#"
+        for x, y in scatter(pid, guardian=boss is not None):
+            tiles[y][base + x] = "#"
         entities.extend([
             {"id": f"{pid}_mentor", "type": "npc", "label": mentor, "x": base + 4, "y": 9,
              "puzzleId": pid, "dialogueId": f"{pid}_intro"},

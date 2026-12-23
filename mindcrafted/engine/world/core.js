@@ -495,7 +495,7 @@
           const next = {x: queue[i].x + dx, y: queue[i].y + dy};
           if (!visited.has(key(next)) && this.tileFree(next.x, next.y) && !this.blockAt(next.x, next.y)) { visited.add(key(next)); queue.push(next); }
         }
-        if (visited.has(key(raw.player))) this.state.player = {x: raw.player.x, y: raw.player.y, direction: directions[raw.player.direction] ? raw.player.direction : 'down'};
+        if (visited.has(key(raw.player))) this.state.player = {x: raw.player.x, y: raw.player.y, direction: Object.hasOwn(directions, raw.player.direction) ? raw.player.direction : 'down'};
       }
       if (raw.dialogue && this.dialogues.has(raw.dialogue.id) && Number.isInteger(raw.dialogue.line) && raw.dialogue.line >= 0 && raw.dialogue.line < this.dialogues.get(raw.dialogue.id).lines.length) {
         const d = this.dialogues.get(raw.dialogue.id), npc = this.entities.get(d.speaker);
@@ -511,6 +511,7 @@
   class SaveSystem {
     constructor(storage, scope, hash) { this.storage = storage; this.key = `mindcrafted_world_v2:${scope}:${hash}`; this.hash = hash; }
     save(engine) { try { this.storage?.setItem(this.key, JSON.stringify({version: 2, hash: this.hash, state: engine.snapshot()})); return !!this.storage; } catch (_) { return false; } }
+    clear() { try { this.storage?.removeItem(this.key); return true; } catch (_) { return false; } }
     load(engine) { try { const data = JSON.parse(this.storage?.getItem(this.key) || 'null'); return data?.version === 2 && data.hash === this.hash ? engine.restore(data.state) : false; } catch (_) { return false; } }
   }
 

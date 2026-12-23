@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 from mindcrafted.generator.world import DIRECTIONS, compile_world, find_path
 from mindcrafted.generator.world_continuity import assert_world_continuity, install_continuity_guard
 from mindcrafted.generator.world_demo import SOURCE, demo_blueprint
-from mindcrafted.generator.world_package import make_package
+from mindcrafted.generator.world_package import make_package, world_art
 from mindcrafted.generator.world_solver import route_options
 
 
@@ -36,6 +36,7 @@ def routing_page(tmp_path, monkeypatch):
             player = await client.get(url)
             paths = re.findall(r'(?:src|href)="(/[^\"]+)"', player.text)
             paths += ["/api/play/native/routing/package", "/assets/fonts/PixelifySans.ttf"]
+            paths += ["/art/" + name + ".png" for name in world_art()]
             result = {"/play?course=native&game=routing": player}
             for path in set(paths):
                 result[path] = await client.get(path)
@@ -121,9 +122,9 @@ class Player:
 
     def pixel(self, entity_id, x=18, y=14):
         return self.page.evaluate("""({id, x, y}) => {
-          const entity = worldEngine.entities.get(id), {camera, cell} = __MINDCRAFTED_TEST__.getView();
+          const entity = worldEngine.entities.get(id), {camera, cell, density} = __MINDCRAFTED_TEST__.getView();
           return Array.from(document.getElementById('world').getContext('2d').getImageData(
-            Math.round((entity.x - camera.x) * cell) + x, Math.round((entity.y - camera.y) * cell) + y, 1, 1).data).slice(0, 3);
+            (Math.round((entity.x - camera.x) * cell) + x) * density, (Math.round((entity.y - camera.y) * cell) + y) * density, 1, 1).data).slice(0, 3);
         }""", {"id": entity_id, "x": x, "y": y})
 
     def reload(self):

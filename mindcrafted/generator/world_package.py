@@ -39,7 +39,15 @@ def make_package(world, source, chunk_id="", title=None):
             "world": deepcopy(world), "knowledgeGraph": build_knowledge_graph(world, source), "sprites": sprites}
 
 
+def world_art():
+    """The project's own scenery, embedded so an exported page needs no server."""
+    return {path.stem: "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
+            for path in sorted((ROOT / "pixel_worlds/art/exports").glob("*.png"))
+            if not path.stem.startswith("terrain-") and (not path.stem.endswith("-sheet") or path.stem == "adventure-explorer-sheet")}
+
+
 def render_html(package):
+    package = {**package, "sprites": {**world_art(), **package.get("sprites", {})}}
     html = (ENGINE / "world/player.html").read_text(encoding="utf-8")
     data = json.dumps(package, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     css = (ENGINE / "world/style.css").read_text()
@@ -48,7 +56,7 @@ def render_html(package):
         css = css.replace("/assets/fonts/PixelifySans.ttf", "data:font/ttf;base64," + base64.b64encode(font.read_bytes()).decode())
     html = html.replace('<link rel="stylesheet" href="/engine/world/style.css">', '<style>' + css + '</style>')
     for script in ("bkt.js", "world/event-bus.js", "world/flag-system.js", "world/quest-system.js",
-                   "world/npc-contract.js", "world/npc-context.js", "world/dialogue-system.js", "world/node-connect.js", "world/finite-state.js", "world/resource-balance.js", "world/machine-configuration.js", "world/classification-zones.js", "world/timeline-path.js", "world/boss-system.js", "world/core.js", "world/difficulty-policy.js", "world/campaign.js", "world/runtime.js"):
+                   "world/npc-contract.js", "world/npc-context.js", "world/dialogue-system.js", "world/node-connect.js", "world/finite-state.js", "world/resource-balance.js", "world/machine-configuration.js", "world/classification-zones.js", "world/timeline-path.js", "world/boss-system.js", "world/core.js", "world/difficulty-policy.js", "world/campaign.js", "world/scenery.js", "world/runtime.js"):
         code = '<script>' + (ENGINE / script).read_text(encoding="utf-8") + '</script>'
         if script == "world/runtime.js":
             code = '<script id="world-data" type="application/json">' + data + '</script>' + code

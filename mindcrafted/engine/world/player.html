@@ -1,25 +1,32 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MindCrafted · Mundo</title><link rel="icon" href="data:,">
+<title>MindCrafted</title><link rel="icon" href="data:,">
 <link rel="stylesheet" href="/engine/world/style.css"></head>
-<body><header><a class="brand" href="/">M<span>✦</span> MindCrafted</a><span>APRENDER ES EXPLORAR</span><a href="/" id="back">← Mi curso</a></header>
+<body><header><a class="brand" href="/">MindCrafted</a><p id="title"></p><nav><button id="sound" type="button">Sonido: sí</button><button id="pause" type="button">Pausa · Esc</button><a href="/" id="back">Salir</a></nav></header>
 <main><div id="loading" role="status">Preparando tu expedición…</div><div id="app" hidden>
-<section class="intro"><div><p class="eyebrow">EXPEDICIÓN / <span id="region-name"></span></p><h1 id="title"></h1><p id="introduction"></p></div>
-<div class="progress"><strong id="progress">0 / 0</strong><span>DISTRITOS RESTAURADOS</span><span id="xp">0 XP</span></div></section>
-<div class="layout"><section class="viewport" aria-label="Mundo persistente">
-<div class="scene-bar"><span><i></i> EN EL MUNDO</span><span id="position"></span><button id="pause" type="button">Pausa · Esc</button></div>
-<div id="stage" tabindex="0" aria-label="Mundo. Flechas o WASD para caminar. E para interactuar. R reinicia el puzzle. H muestra una pista.">
-<canvas id="world" width="864" height="624" aria-label="Mapa, personaje y puzzles"></canvas>
-<div id="pause-note" hidden>En pausa · Esc para continuar</div>
+<section id="completion" aria-labelledby="completion-title" hidden>
+<h2 id="completion-title" tabindex="-1">Lo lograste</h2><p id="ending"></p><p id="last-words"></p><p id="tally"></p>
+<div class="epilogue"><div><h3>Lo que hiciste</h3><ul id="memories"></ul></div><div><h3>Lo que aprendiste</h3><div id="mastered"></div></div></div>
+<p class="farewell"><a id="next" class="primary" href="/">Volver a mis aventuras</a><button id="again" type="button">Jugar otra vez desde el principio</button></p></section>
+<div class="layout"><section class="viewport" aria-label="El mundo">
+<div class="hud"><p><strong id="region-name"></strong><span id="goal"></span></p><svg id="map" role="img" aria-label="Mapa: en verde lo recuperado, en dorado tu objetivo y en blanco tu posición"></svg></div>
+<div id="stage" tabindex="0" aria-label="Mundo del juego. Flechas o WASD para caminar, E para interactuar, H para una pista, Z para deshacer, R para reiniciar el reto, Escape para la pausa.">
+<canvas id="world" width="1728" height="1248" aria-label="Mapa con tu personaje, los habitantes y los retos"></canvas>
+<section id="menu" aria-label="Menú del juego" hidden><p id="menu-kicker"></p>
+<div id="menu-main"><p id="introduction"></p><button id="start" class="primary" type="button">Comenzar</button><button id="restart" type="button">Nueva partida</button>
+<dl><div><dt>Caminar</dt><dd>Flechas o WASD</dd></div><div><dt>Hablar y usar</dt><dd>E</dd></div><div><dt>Pedir una pista</dt><dd>H</dd></div><div><dt>Deshacer / reiniciar</dt><dd>Z / R</dd></div></dl></div>
+<div id="restart-confirm" hidden><p>Se borrará tu avance y lo aprendido en esta aventura. No se puede deshacer.</p><button id="restart-no" class="primary" type="button">Conservar mi partida</button><button id="restart-yes" type="button">Borrar y empezar de cero</button></div></section>
+<section id="dialogue" aria-label="Conversación" hidden><img id="portrait" alt="" width="72" height="72"><div><strong id="speaker"></strong><p id="dialogue-text" aria-live="polite"></p></div><button id="advance" type="button">Seguir · E</button></section>
 </div>
-<div class="interaction"><span id="interaction">Acércate a tu guía para conversar.</span><button id="interact" class="primary" type="button">Interactuar · E</button></div>
-<section id="dialogue" class="dialogue" aria-label="Conversación" hidden><span class="portrait">L</span><div><strong id="speaker"></strong><p id="dialogue-text"></p></div><button id="advance" type="button">Continuar · E</button></section>
-<p id="feedback" role="status" aria-live="polite">Tu viaje comienza aquí.</p>
-<div class="controls"><div class="dpad" aria-label="Movimiento táctil"><button data-direction="up" aria-label="Mover arriba">↑</button><button data-direction="left" aria-label="Mover izquierda">←</button><button data-direction="down" aria-label="Mover abajo">↓</button><button data-direction="right" aria-label="Mover derecha">→</button></div><span>WASD / flechas: caminar<br>E: interactuar · Z: deshacer<br>R: reiniciar · H: pista</span><div class="tools"><button id="undo" type="button">Deshacer · Z</button><button id="reset" type="button">Reiniciar · R</button></div></div>
-</section><aside><p class="eyebrow">CUADERNO DE CAMPO</p><h2 id="quest-title">Una ciudad por reconectar</h2><p id="objective"></p><div id="missions" aria-label="Misiones"></div>
-<details id="rules" open><summary>Reglas del mundo</summary><div id="rule-list"></div></details><button id="hint">Consultar una pista · H</button>
-<div class="mastery"><p class="eyebrow">LO QUE ESTÁS APRENDIENDO</p><div id="mastery"></div></div><p id="inventory" class="note"></p><p class="note">Cada decisión cambia el mundo. Puedes equivocarte y volver a intentarlo.</p></aside></div>
-<section id="completion" hidden><p class="eyebrow">REGIÓN COMPLETADA</p><h2>La ciudad vuelve a conectar.</h2><p>Las rutas están activas y las compuertas abiertas. Quienes te acompañaron recuerdan lo que has conseguido.</p><a id="next" class="primary" href="/">Continuar el viaje →</a></section>
+<div class="interaction"><span id="interaction">Acércate a alguien para conversar.</span><button id="interact" class="primary" type="button">Interactuar · E</button></div>
+<div class="below"><p id="feedback" role="status" aria-live="polite">Tu viaje comienza aquí.</p>
+<div class="controls"><div class="dpad" role="group" aria-label="Movimiento táctil"><button type="button" data-direction="up" aria-label="Mover arriba">↑</button><button type="button" data-direction="left" aria-label="Mover izquierda">←</button><button type="button" data-direction="down" aria-label="Mover abajo">↓</button><button type="button" data-direction="right" aria-label="Mover derecha">→</button></div>
+<div class="tools"><button id="hint" type="button">Pista · H</button><button id="undo" type="button">Deshacer · Z</button><button id="reset" type="button">Reiniciar · R</button></div></div></div>
+</section><aside aria-label="Cuaderno de viaje"><p id="position"></p><h2 id="quest-title"></h2><p id="objective"></p>
+<h3>Misiones <span id="progress" aria-label="Misiones conseguidas"></span></h3><ul id="missions"></ul>
+<details id="rules" open><summary>Lo que debes tener en cuenta</summary><div id="rule-list"></div></details>
+<details open><summary>Lo que vas aprendiendo</summary><div id="mastery"></div><p class="bag"><span id="xp"></span><span id="inventory"></span></p></details>
+<details><summary>El viaje</summary><ol id="journey"></ol></details></aside></div>
 </div></main><script src="/engine/bkt.js"></script><script src="/engine/world/event-bus.js"></script>
 <script src="/engine/world/flag-system.js"></script>
 <script src="/engine/world/quest-system.js"></script>
@@ -33,4 +40,8 @@
 <script src="/engine/world/classification-zones.js"></script>
 <script src="/engine/world/timeline-path.js"></script>
 <script src="/engine/world/boss-system.js"></script>
-<script src="/engine/world/core.js"></script><script src="/engine/world/difficulty-policy.js"></script><script src="/engine/world/campaign.js"></script><script src="/engine/world/runtime.js"></script></body></html>
+<script src="/engine/world/core.js"></script>
+<script src="/engine/world/difficulty-policy.js"></script>
+<script src="/engine/world/campaign.js"></script>
+<script src="/engine/world/scenery.js"></script>
+<script src="/engine/world/runtime.js"></script></body></html>

@@ -34,6 +34,7 @@
     }
 
     get engine() { return this._engines[this._index]; }
+    get engines() { return [...this._engines]; }
     get index() { return this._index; }
     get completed() { return this._engines.every(engine => engine.state.completed); }
     get xp() { return this._engines.slice(0, this._index + 1).reduce((total, engine) => total + engine.state.xp, 0); }

@@ -17,6 +17,8 @@ INSTALL = r"""() => {
     }
   }).observe(document.body, {childList: true, subtree: true});
   function check({sameEngine = false, pixels = false} = {}) {
+    // Chromium collapses the viewport to 1×1 for an instant while it captures a full page.
+    if (innerWidth < 2 || innerHeight < 2) return [...violations];
     if (document.getElementById('world') !== canvas || !canvas.isConnected) violations.add('World canvas replaced');
     if (document.querySelectorAll('canvas').length !== 1) violations.add('Second game canvas');
     if (document.querySelector(forbidden)) violations.add('Separate encounter UI');
@@ -32,13 +34,13 @@ INSTALL = r"""() => {
     if (bottom > top && x >= 0 && x < innerWidth && document.elementFromPoint(x, (top + bottom) / 2) !== canvas) violations.add('World covered');
     // A legacy encounter can reuse the same canvas. Verify actual map floor pixels.
     if (pixels) {
-      const {camera, cell} = __MINDCRAFTED_TEST__.getView(), region = worldEngine.region;
+      const {camera, cell, density, floor} = __MINDCRAFTED_TEST__.getView(), region = worldEngine.region;
       const ctx = canvas.getContext('2d'); let samples = 0, matches = 0;
-      for (let y = Math.ceil(camera.y); y < Math.min(region.height, camera.y + canvas.height / cell - 1); y++) {
-        for (let x = Math.ceil(camera.x); x < Math.min(region.width, camera.x + canvas.width / cell - 1); x++) {
+      for (let y = Math.ceil(camera.y); y < Math.min(region.height, camera.y + canvas.height / density / cell - 1); y++) {
+        for (let x = Math.ceil(camera.x); x < Math.min(region.width, camera.x + canvas.width / density / cell - 1); x++) {
           if (region.tiles[y][x] !== '.' || region.entities.some(e => e.x === x && e.y === y)) continue;
-          const pixel = ctx.getImageData(Math.round((x - camera.x) * cell) + 3, Math.round((y - camera.y) * cell) + 20, 1, 1).data;
-          const expected = (x + y) % 2 ? [21, 45, 52] : [23, 49, 55];
+          const pixel = ctx.getImageData((x * cell - Math.round(camera.x * cell) + 3) * density, (y * cell - Math.round(camera.y * cell) + 20) * density, 1, 1).data;
+          const expected = floor(x, y).match(/[0-9a-f]{2}/g).map(value => parseInt(value, 16));
           samples++; if (expected.every((value, i) => pixel[i] === value)) matches++;
         }
       }

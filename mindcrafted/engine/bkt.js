@@ -48,9 +48,14 @@
     }
     function write(state){try{storage.setItem(STORAGE_KEY,JSON.stringify(state));return true;}catch(_err){return false;}}
     function key(skillId){return scope+'::'+String(skillId||'habilidad-general').slice(0,240);}
+    // A damaged record is forgotten: evidence can be lost, never invented.
+    function usable(record){
+      return !!record&&typeof record==='object'&&Number.isFinite(record.mastery)&&record.mastery>=0&&record.mastery<=1&&
+        Number.isInteger(record.attempts)&&record.attempts>=0&&Number.isInteger(record.correct)&&record.correct>=0&&record.correct<=record.attempts;
+    }
     function get(skillId){
       var record=read().skills[key(skillId)];
-      return record||{skillId:String(skillId||'habilidad-general'),label:String(skillId||'Habilidad general'),mastery:model.initial,attempts:0,correct:0,mastered:false};
+      return usable(record)?record:{skillId:String(skillId||'habilidad-general'),label:String(skillId||'Habilidad general'),mastery:model.initial,attempts:0,correct:0,mastered:false};
     }
     function observe(skillId,correct,metadata){
       metadata=metadata||{};var state=read();var record=get(skillId);
@@ -81,11 +86,17 @@
     }
     function summary(){
       var state=read(),prefix=scope+'::',records=[];
-      Object.keys(state.skills).forEach(function(item){if(item.indexOf(prefix)===0)records.push(state.skills[item]);});
+      Object.keys(state.skills).forEach(function(item){if(item.indexOf(prefix)===0&&usable(state.skills[item]))records.push(state.skills[item]);});
       var average=records.length?records.reduce(function(total,item){return total+(Number(item.mastery)||0);},0)/records.length:model.initial;
       return {mastery:average,skills:records.length,mastered:records.filter(function(item){return item.mastered;}).length,records:records};
     }
-    return {get:get,observe:observe,summary:summary,params:model,storageKey:STORAGE_KEY};
+    function clear(){
+      // Only this course: other adventures keep what the student already demonstrated.
+      var state=read(),prefix=scope+'::';
+      Object.keys(state.skills).forEach(function(item){if(item.indexOf(prefix)===0)delete state.skills[item];});
+      return write(state);
+    }
+    return {get:get,observe:observe,summary:summary,clear:clear,params:model,storageKey:STORAGE_KEY};
   }
 
   var api={defaults:DEFAULTS,update:update,createTracker:createTracker};

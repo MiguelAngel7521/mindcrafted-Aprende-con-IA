@@ -6,13 +6,14 @@ set -e
 cd "$(dirname "$0")"
 ROOT_DIR="$(pwd)"
 
-# Cargar .env si existe
-if [ -f .env ]; then
-  export $(grep -v '^#' .env | xargs)
-fi
+# La aplicación lee .env por sí misma; aquí solo hacen falta la dirección y el puerto.
+setting() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -n 1 | tr -d "\"'\r" || true; }
 
+BIND_HOST="${BIND_HOST:-$(setting BIND_HOST)}"
+PORT="${PORT:-$(setting PORT)}"
 BIND_HOST="${BIND_HOST:-127.0.0.1}"
 PORT="${PORT:-8000}"
+export PORT
 
 echo ""
 echo "  🐸 MindCrafted — Estudio de aprendizaje basado en juegos con IA"

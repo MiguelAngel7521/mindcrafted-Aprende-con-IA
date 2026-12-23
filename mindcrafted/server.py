@@ -76,6 +76,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import contextvars
 import io
+import ipaddress
 import json
 import os
 import re
@@ -110,6 +111,9 @@ def _install_root() -> Path:
 INSTALL_ROOT = _install_root()
 COURSES_DIR = INSTALL_ROOT / "courses"
 ASSETS_DIR = INSTALL_ROOT / "assets"
+# Art and fonts belong to the program: moving the data folder must not hide them.
+ART_DIR = _repo / "pixel_worlds" / "art" / "exports"
+FONTS_DIR = _repo / "assets" / "fonts"
 AUDIO_DIR = ASSETS_DIR / "audio"
 JOBS_DIR = INSTALL_ROOT / "jobs"
 REPORTS_DIR = INSTALL_ROOT / "reports"
@@ -391,6 +395,17 @@ def _validate_ai_base_url(value: str) -> str:
     parsed = urlparse(value)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
         raise HTTPException(400, "La URL base de IA debe ser una URL HTTP(S) válida y sin credenciales")
+    host = parsed.hostname.rstrip(".").casefold()
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if address is not None and (address.is_link_local or address.is_multicast or address.is_unspecified):
+        raise HTTPException(400, "Esa dirección no puede ser un proveedor de IA")
+    # A key never travels in clear text beyond this computer or its private network.
+    local = address.is_private if address is not None else host == "localhost" or host.endswith((".localhost", ".local"))
+    if parsed.scheme == "http" and not local:
+        raise HTTPException(400, "La URL base de IA debe usar HTTPS para no exponer tu clave")
     return value
 
 
@@ -807,6 +822,8 @@ async def studio():
 @app.get("/play/", response_class=HTMLResponse)
 async def play_page(request: Request):
     player_path = ENGINE_DIR / "player.html"
+    if request.query_params.get("demo"):
+        player_path = ENGINE_DIR / "world" / "player.html"
     if request.query_params.get("course") and not request.query_params.get("game"):
         course_id = _safe_course_id(request.query_params["course"])
         if (COURSES_DIR / course_id / "campaign" / "game.pkg.json").exists():
@@ -849,7 +866,7 @@ async def get_manifest(course_id: str):
         try:
             return json.loads(mp.read_text(encoding="utf-8"))
         except Exception as e:
-            raise HTTPException(500, f"El manifiesto no es válido: {e}")
+            raise HTTPException(500, "El manifiesto del curso está dañado") from e
     raise HTTPException(404, "No se encontró el manifiesto del curso")
 
 @app.delete("/api/courses/{course_id}")
@@ -1022,6 +1039,8 @@ async def ai_chat(body: dict):
         raise HTTPException(400, "La clave de API es obligatoria")
     if not isinstance(messages, list) or not messages:
         raise HTTPException(400, "Los mensajes son obligatorios")
+    if any(not isinstance(m, dict) or m.get("role") not in ("system", "user", "assistant") or not isinstance(m.get("content"), str) for m in messages):
+        raise HTTPException(400, "Los mensajes no tienen el formato esperado")
     if len(messages) > 20 or sum(len(str(message.get("content", ""))) for message in messages if isinstance(message, dict)) > 100_000:
         raise HTTPException(400, "Los mensajes superan el límite permitido")
     if not isinstance(model, str) or not model.strip() or len(model) > 200:
@@ -1034,22 +1053,27 @@ async def ai_chat(body: dict):
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     payload = {"model": model, "messages": messages, "temperature": 0.7, "max_tokens": max_tokens}
 
+    # The provider's own text may quote the key or the request: only its category reaches the page.
     try:
         resp = await client.post(url, json=payload, headers=headers)
-        if resp.status_code != 200:
-            raise HTTPException(resp.status_code, f"Error de la API de IA: {resp.text[:500]}")
-        data = resp.json()
-        content = data.get("choices", [{}])[0].get("message", {}).get("content", "")
-        return {"content": content}
-    except httpx.ConnectError as e:
-        _dns_cache.clear()
-        raise HTTPException(502, f"No se pudo conectar con el proveedor de IA: {e}")
+        if resp.status_code == 200:
+            content = resp.json()["choices"][0]["message"]["content"]
+            return {"content": content if isinstance(content, str) else ""}
     except httpx.TimeoutException:
-        raise HTTPException(504, "La solicitud a la IA agotó el tiempo de espera. Inténtalo de nuevo.")
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(500, f"Error en la solicitud a la IA: {type(e).__name__}: {e}")
+        raise HTTPException(504, "La solicitud a la IA agotó el tiempo de espera. Inténtalo de nuevo.") from None
+    except httpx.HTTPError as error:
+        _dns_cache.clear()
+        print(f"[ia] {type(error).__name__}", file=_REAL_STDERR, flush=True)
+        raise HTTPException(502, "No se pudo conectar con el proveedor de IA") from None
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise HTTPException(502, "El proveedor de IA devolvió una respuesta que no se puede leer") from None
+    print(f"[ia] HTTP {resp.status_code}", file=_REAL_STDERR, flush=True)
+    status, message = {
+        401: (401, "El proveedor de IA no aceptó la clave"), 403: (403, "Tu clave no tiene permiso para usar ese modelo"),
+        402: (402, "La cuenta del proveedor de IA no tiene saldo"), 404: (404, "El proveedor de IA no conoce ese modelo o esa dirección"),
+        429: (429, "El proveedor de IA está limitando las solicitudes. Espera un momento."),
+    }.get(resp.status_code, (502, "El proveedor de IA no pudo responder"))
+    raise HTTPException(status, message)
 
 
 @app.post("/api/report-minigame-error", status_code=201)
@@ -1098,7 +1122,7 @@ async def get_game_package(course_id: str, chunk_id: str):
     try:
         pkg = json.loads(json_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
-        raise HTTPException(500, f"El paquete no es válido: {e}")
+        raise HTTPException(500, "El paquete del juego está dañado") from e
 
     if "config" not in pkg:
         pkg["config"] = {}
@@ -1124,8 +1148,8 @@ async def get_game_package(course_id: str, chunk_id: str):
     return pkg
 
 
-def _read_campaign_package(course_id: str):
-    path = COURSES_DIR / course_id / "campaign" / "game.pkg.json"
+def _read_campaign_package(course_id: str, path: Path | None = None):
+    path = path or COURSES_DIR / course_id / "campaign" / "game.pkg.json"
     if not path.exists():
         raise HTTPException(404, "No se encontró una campaña V2 para este curso")
     try:
@@ -1140,6 +1164,12 @@ def _read_campaign_package(course_id: str):
         return package
     except (ValueError, KeyError, TypeError) as error:
         raise HTTPException(500, "El paquete de campaña no es válido") from error
+
+
+@app.get("/api/v2/demo/package")
+async def get_demo_package():
+    """The adventure shipped with the project: authored content, no provider and no key."""
+    return _read_campaign_package("demo_bosque", PACKAGE_DIR / "demo" / "bosque.pkg.json")
 
 
 @app.get("/api/v2/campaigns/{course_id}/package")
@@ -1217,9 +1247,14 @@ async def get_config():
 # ── Static file mounts ────────────────────────────────────────────────────────
 if ENGINE_DIR.exists():
     app.mount("/engine", StaticFiles(directory=str(ENGINE_DIR)), name="engine")
+if ART_DIR.exists():
+    app.mount("/art", StaticFiles(directory=str(ART_DIR)), name="art")
 
 if COURSES_DIR.exists():
     app.mount("/courses", StaticFiles(directory=str(COURSES_DIR), html=True), name="courses")
+
+if FONTS_DIR.exists():
+    app.mount("/assets/fonts", StaticFiles(directory=str(FONTS_DIR)), name="fonts")
 
 if ASSETS_DIR.exists():
     app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")

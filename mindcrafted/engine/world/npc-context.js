@@ -68,11 +68,12 @@
       const completed=!!phase && e.state.bosses[phase.bossId].status==='complete';
       let text;
       if(intent==='hint') text=e.hintText(p,level);
-      else if(completed) text='Completaste la recuperación. El lugar vuelve a funcionar gracias a tu trabajo.';
-      else if(s.solved) text='El mecanismo está restaurado. Ya puedes continuar por la ruta abierta.';
+      else if(completed) text='Completaste la recuperación. '+p.reflection;
+      else if(s.solved) text=p.reflection;
       else if(s.restarts) text='Puedes reconstruir este intento sin perder lo que ya resolviste.';
       else if(s.errors) text=`El último intento no funcionó. Llevas ${count(s.errors)} errores; podemos revisar una pista antes de probar otra vez.`;
-      else text=m.met?'Seguimos aquí. Observa el mecanismo y prueba cuando estés listo.':'Bienvenido. Estoy aquí para acompañarte; observa el mecanismo antes de comenzar.';
+      else if(e.state.quests[e.quest(p.id).id]!=='active') text=p.introduction; // The authored story comes first.
+      else text='Sigo aquí. Observa, compara con tus apuntes y prueba cuando quieras.';
       if(intent!=='hint' && !s.solved && !s.errors && e.difficultyDecision) {
         const d=e.difficultyDecision;
         text+=d.selectedDifficulty==='EASY'?' Mantendremos el mismo concepto con menos opciones simultáneas. Puedes pedir una pista conceptual.':d.selectedDifficulty==='HARD'?' El siguiente reto mantiene el concepto y ofrece más alternativas que tendrás que contrastar.':' Seguimos con el desafío previsto para este concepto.';
