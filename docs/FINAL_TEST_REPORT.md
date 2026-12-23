@@ -1,7 +1,7 @@
 # Informe final de pruebas
 
-22 de diciembre de 2026. Todo se ejecutó en local, en Linux con Python 3.14, Node 26 y
-Chromium. **No hay ejecución remota**: GitHub Actions está bloqueado por facturación.
+22 de diciembre de 2026. Ejecutado en local, en Linux con Python 3.14, Node 26 y Chromium, y
+repetido en GitHub Actions con Python 3.11 y Node 22.
 
 ## Resultado
 
@@ -11,6 +11,7 @@ Chromium. **No hay ejecución remota**: GitHub Actions está bloqueado por factu
 | `python -m compileall mindcrafted` | Sin errores |
 | `node --check` en los 35 archivos JavaScript | Sin errores |
 | `git diff --check` | Sin errores |
+| [Integración continua](https://github.com/MiguelAngel7521/mindcrafted-Aprende-con-IA/actions/runs/51222566207) sobre `0ec2b85` | Superada: 788 pruebas, campañas y reconstrucción de la demo |
 | Reconstruir la demo desde sus apuntes | Paquete idéntico byte a byte |
 | Campaña con encuentro final (`world_tools check --boss-demo 3`) | Superada: 377 pasos, recarga, móvil y recuperación |
 | Arranque con `./start.sh` y otra carpeta de datos | Estudio, demo, arte y fuentes responden 200 |

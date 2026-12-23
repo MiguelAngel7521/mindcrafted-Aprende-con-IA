@@ -1,11 +1,13 @@
 # Estado de MindCrafted 2.0
 
 Actualizado el 22 de diciembre de 2026. Código verificado: `34a0177`, con 788 pruebas superadas en
-local ([informe](FINAL_TEST_REPORT.md)). Los commits posteriores solo cambian documentación y CI.
+local ([informe](FINAL_TEST_REPORT.md)). La integración continua pasó completa sobre `0ec2b85`
+([ejecución](https://github.com/MiguelAngel7521/mindcrafted-Aprende-con-IA/actions/runs/51222566207)). Los commits posteriores
+solo cambian documentación.
 
 **Veredicto: IMPLEMENTED — EXTERNAL GATES PENDING.** Todo lo que depende del código está
-hecho y probado en local. Faltan dos comprobaciones que dependen de cuentas externas: una
-campaña aprobada por un modelo real y la ejecución de la integración continua.
+hecho y probado, en local y en GitHub. Falta una comprobación que depende de una cuenta
+externa: una campaña aprobada por un modelo real.
 
 `DONE` hecho y probado en local · `NOT_VERIFIED` sin comprobar · `BLOCKED_EXTERNAL` depende
 de una cuenta externa.
@@ -26,9 +28,9 @@ de una cuenta externa.
 | Agente y planificador | DONE con respuestas simuladas | `test_agent_*`, `test_ai_planner`, `test_planner_new_mechanics` | Ver siguiente fila |
 | Campaña aprobada por un modelo real | BLOCKED_EXTERNAL | `test_real_gate` comprueba el mecanismo | Una clave de proveedor |
 | Guardado y seguridad | DONE | `test_save_robustness`, `test_security` | Sin cuentas ni control de acceso |
-| Integración continua | BLOCKED_EXTERNAL | `.github/workflows/ci.yml` | Resolver la facturación de GitHub |
+| Integración continua | DONE | `.github/workflows/ci.yml` | — |
 
-## Dependencias externas
+## Dependencia externa
 
 **FIRST VERIFIED AI CAMPAIGN: BLOCKED_EXTERNAL.** No hay ninguna clave configurada. Con
 `API_KEY` en `.env`:
@@ -40,8 +42,8 @@ de una cuenta externa.
 Solo el código 0 de ese comando permite cambiar esta fila. Las campañas con proveedor
 simulado quedan como `TEST_ONLY` y no pueden aprobarse.
 
-**REMOTE_CI_BLOCKED_BY_GITHUB_BILLING.** GitHub no inicia los trabajos: «account is locked
-due to a billing issue». No hay evidencia remota de esta versión.
+GitHub Actions no arrancó el 9 de noviembre de 2026 por un problema de facturación. El 22 de
+diciembre volvió a ejecutarse y pasó completo.
 
 ## Riesgos conocidos
 
@@ -57,7 +59,6 @@ due to a billing issue». No hay evidencia remota de esta versión.
 
 ## Siguiente tarea
 
-1. Resolver la facturación de GitHub y volver a lanzar el workflow `CI` en `main`.
-2. Crear `.env` a partir de `.env.example` y ejecutar `real_gate --runs 3`.
-3. Si aprueba, guardar el informe como evidencia y actualizar este documento. Si no, las
+1. Crear `.env` a partir de `.env.example` y ejecutar `real_gate --runs 3`.
+2. Si aprueba, guardar el informe como evidencia y actualizar este documento. Si no, las
    categorías de `output/real-gate/real-gate.json` indican qué reparar.
