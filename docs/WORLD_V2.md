@@ -272,16 +272,13 @@ El milestone del selector precede al Boss multiphase; no crea otro selector.
 - Structured Outputs en el protocolo y la separación retry/repair están
   implementados en [V2.1.1](RELIABLE_AI_GENERATION.md); la aprobación de generación
   real depende de la evidencia enlazada allí. La Agent API restringida se describe
-  en [AGENT_API.md](AGENT_API.md); detección semántica de spoilers y pruebas
-  estadísticas de diversidad siguen pendientes.
+  en [AGENT_API.md](AGENT_API.md). La detección semántica de spoilers sigue pendiente.
 - Planificación espacial libre, campañas ramificadas y misiones con dependencias
   entre regiones. La campaña actual avanza por regiones en orden.
-- Adaptación del siguiente puzzle a partir de BKT, narrativa contextual generada
-  durante la partida y distribución de dificultad a lo largo del curso.
-- Enemigos, secretos y los demás arquetipos.
+- Enemigos y secretos. No forman parte de esta versión.
 - `custom_world_puzzle`: actualmente se rechaza; requiere una extensión declarativa
   y más validadores antes de habilitarse. No se permite JavaScript generado.
-- Calidad visual más rica y pruebas pedagógicas con usuarios/modelos reales.
+- Pruebas pedagógicas con estudiantes y modelos reales.
 
 ## Skills seleccionadas
 
@@ -329,3 +326,37 @@ Optional validated EASY/NORMAL/HARD catalogs select a future practice region fro
 read-only BKT and repeated performance. Active puzzles, objectives and Boss phases
 stay frozen, including reload. See [ADAPTIVE_DIFFICULTY.md](ADAPTIVE_DIFFICULTY.md)
 for policy, catalog validation, publication limits and browser trajectories.
+
+## V2.8 — Más mecánicas y material propio
+
+[GENERATIVE_VARIETY.md](GENERATIVE_VARIETY.md) añade `classification_zones` y
+`timeline_path` y mide la variedad. [MATERIAL_FLOW.md](MATERIAL_FLOW.md) describe cómo
+unos apuntes se convierten en una aventura sin necesidad de un modelo.
+
+## V2.9 — Experiencia de juego
+
+Todo sigue ocurriendo en **un canvas y un WorldEngine**. La interfaz vive alrededor del
+mapa y nunca resuelve un reto.
+
+| Elemento | Dónde | Comportamiento |
+| --- | --- | --- |
+| Inicio, pausa y nueva partida | `runtime.js`, `#menu` | Cualquier tecla de juego empieza. En pausa el mundo no responde. Borrar el avance pide confirmación |
+| Objetivo, mapa y progreso | Franja sobre el mapa | El mapa se dibuja con elementos SVG creados por código |
+| Paisaje y personajes | `scenery.js` | Un lugar por región y seis personajes originales dibujados con rectángulos |
+| Consecuencias | Capa de suelo | Cada zona resuelta recupera el color; la puerta física se abre |
+| Epílogo | `#completion` | Aparece solo con todas las regiones completadas |
+| Sonido | Cabecera | Tonos sintetizados; se puede silenciar y se recuerda |
+
+El compilador coloca decorados sólidos en celdas que no estorban (`scatter` en `world.py`);
+el solver y el recorrido real los tienen en cuenta. El arte se sirve desde `/art` y se
+incrusta en las exportaciones para que funcionen sin servidor.
+
+**Guardado.** El avance está ligado al hash del mundo. Un guardado de otra versión o de un
+paquete modificado se ignora y la partida empieza limpia: es preferible a restaurar un
+estado que ya no corresponde. Puertas, XP y finales se recalculan a partir de soluciones
+válidas; `tests/test_save_robustness.py` daña 1500 guardados con semilla fija y comprueba
+que ninguno concede progreso.
+
+**Demostración.** `/play?demo=1` abre la campaña de `mindcrafted/demo/`. Se reconstruye con
+`python -m mindcrafted.generator.demo_campaign` y una prueba exige que el paquete incluido
+sea exactamente el que producen sus apuntes.

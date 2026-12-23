@@ -42,6 +42,8 @@ jobs:
         run: python -m pytest -q --junitxml=output/ci/tests.xml
       - name: Build and verify playable World V2 campaign
         run: python -m mindcrafted.generator.world_tools check --boss-demo 3 --output output/ci/boss-campaign
+      - name: Rebuild the shipped demo adventure from its notes
+        run: python -m mindcrafted.generator.demo_campaign --output output/ci/bosque
       - name: Check whitespace and tracked-file integrity
         run: |
           git diff --check

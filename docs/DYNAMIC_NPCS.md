@@ -141,3 +141,14 @@ next challenge retains the same concept with fewer options or more alternatives.
 It cannot select a level or change rules. Existing HintPolicy remains authoritative;
 all levels begin with conceptual help, never an automatically disclosed solution.
 V2.6 commit `29343d3` passed hosted CI run `38196451942`.
+
+## V2.9 authored voice
+
+`npc-context.js` now lets the authored fiction speak first. Until a quest is active, the
+mentor says the puzzle's `introduction`; after solving, its `reflection`. Hints and BKT-aware
+comments are unchanged and still come from the runtime. These two texts are narrative
+fiction written by the campaign's author or validated in its blueprint: academic facts keep
+their own channel, with the literal quote shown in the notebook.
+
+Six original characters (Nilo, Alma, Iris, Bruno, Vega, Luna) are drawn by `scenery.js`.
+The same mentor keeps its face and name across regions.
