@@ -9,7 +9,7 @@
     if(Object.keys(p).some(k=>!(k in defaults)) || p.version!==1 || !Number.isFinite(p.low)||!Number.isFinite(p.high)||p.low<0||p.high>1||p.low>=p.high ||
       ![p.minEvidence,p.cooldown].every(x=>Number.isInteger(x)&&x>=2&&x<=20) || p.maxStepChange!==1 ||
       ![base,previous,p.minDifficulty,p.maxDifficulty].every(x=>levels.includes(x)) || levels.indexOf(p.minDifficulty)>levels.indexOf(p.maxDifficulty))throw Error('INVALID_DIFFICULTY_POLICY');
-    if(!['node_connect','resource_balance','machine_configuration'].includes(archetype)||typeof objective!=='string'||!objective||typeof challengeId!=='string'||!challengeId)throw Error('INVALID_DIFFICULTY_OBJECTIVE');
+    if(!['node_connect','resource_balance','machine_configuration','classification_zones','timeline_path'].includes(archetype)||typeof objective!=='string'||!objective||typeof challengeId!=='string'||!challengeId)throw Error('INVALID_DIFFICULTY_OBJECTIVE');
     if(!Array.isArray(records)||records.length>24||records.some(r=>typeof r.skill!=='string'||!Number.isFinite(r.mastery)||r.mastery<0||r.mastery>1||!Number.isInteger(r.attempts)||r.attempts<0)||
       !Array.isArray(history)||history.length>24||history.some(h=>typeof h.id!=='string'||!Number.isInteger(h.errors)||h.errors<0||!Number.isInteger(h.hints)||h.hints<0||!Number.isInteger(h.resets)||h.resets<0||typeof h.success!=='boolean')||new Set(history.map(h=>h.id)).size!==history.length||!Number.isInteger(sinceChange)||sinceChange<0)throw Error('INVALID_MASTERY_EVIDENCE');
     let target=levels.indexOf(previous),band='unknown',reason='INSUFFICIENT_MASTERY_EVIDENCE';

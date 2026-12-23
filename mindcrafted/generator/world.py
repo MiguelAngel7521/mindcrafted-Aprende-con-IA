@@ -7,8 +7,13 @@ import json
 
 from jsonschema import Draft202012Validator
 
+from .archetypes import CONTROL_TYPES, EDITABLE, MODULES, controls
+from .npc_cast import character
 from .world_schema import BLUEPRINT_SCHEMA, WORLD_SCHEMA
 from .world_solver import DIRECTIONS, route_options, solve_puzzle
+
+# Entities that carry a mechanic control; anything else is scenery, story or a gate.
+CONTROL_KINDS = set().union(*CONTROL_TYPES.values())
 
 
 def schema_check(value, schema):
@@ -24,9 +29,30 @@ def unique(items, label):
     return {item["id"]: item for item in items}
 
 
-def configuration_controls(mechanics):
-    groups = (("loads", "resource_load"), ("targets", "resource_target")) if mechanics["archetype"] == "resource_balance" else (("slots", "machine_slot"), ("parameters", "machine_parameter"))
-    return [(control, kind) for group, kind in groups for control in mechanics[group]]
+def shuffled(puzzle, controls):
+    """Stable placement that never reveals the authored or solution order."""
+    order = sorted(controls, key=lambda c: hashlib.sha256(f"{puzzle['id']}:{c['id']}".encode()).hexdigest())
+    return order[1:] + order[:1] if [c["id"] for c in order] == [c["id"] for c in controls] else order
+
+
+def layout(puzzle):
+    """Physical positions, relative to the district, for every interactive control."""
+    m, archetype = puzzle["mechanics"], puzzle["archetype"]
+    grid = [(10 + j % 3 * 3, 3 + j // 3 * 3) for j in range(15)]
+    if archetype == "classification_zones":
+        # Objects wait on their stands; the zones that receive them face the corridor.
+        zones = {2: (11, 16), 3: (10, 13, 16), 4: (9, 12, 15, 18)}[len(m["zones"])]
+        placed = [(c, "classification_item", *grid[j]) for j, c in enumerate(shuffled(puzzle, m["items"]))]
+        return placed + [(c, "classification_zone", x, 13) for c, x in zip(m["zones"], zones)]
+    if archetype == "timeline_path":
+        circuit = ((10, 4), (14, 4), (18, 4), (18, 13), (14, 13), (10, 13))
+        return [(c, "timeline_stage", *circuit[j]) for j, c in enumerate(shuffled(puzzle, m["stages"]))]
+    if archetype in EDITABLE:
+        named = controls(m)
+    else:
+        kind = next(iter(CONTROL_TYPES[archetype]))
+        named = [(c, kind) for c in (m["switches"] if archetype == "switch_sequence" else m["nodes"])]
+    return [(c, kind, *grid[j]) for j, (c, kind) in enumerate(named)]
 
 
 def compile_puzzle_spec(blueprint, region_id, index, difficulty="normal", prerequisites=()):
@@ -37,7 +63,7 @@ def compile_puzzle_spec(blueprint, region_id, index, difficulty="normal", prereq
                   role=puzzle.get("role", "challenge"), prerequisites=list(prerequisites),
                   world={"region": region_id, "anchorEntity": f"{pid}_console", "offset": {"x": index * 22 + 10, "y": 4}},
                   success={"setFlags": [f"{pid}_restored"], "xp": 200 if puzzle.get("role") == "boss" else 75, "openEntity": f"{pid}_gate", "dialogue": f"{pid}_after"},
-                  failure={"autoReset": puzzle["mechanics"]["archetype"] not in ("resource_balance", "machine_configuration"), "hintAfterAttempts": 3, "worldEffect": "power_loss"},
+                  failure={"autoReset": puzzle["mechanics"]["archetype"] not in EDITABLE, "hintAfterAttempts": 3, "worldEffect": "power_loss"},
                   difficulty={"level": difficulty, "minSolutionSteps": max(6 if difficulty == "hard" or puzzle.get("role") == "boss" else 1, solution["steps"]), "maxSolutionSteps": max(12, solution["steps"] * 2),
                               "randomSuccessProbabilityMax": 0.1})
     return puzzle
@@ -68,10 +94,11 @@ def compile_world(blueprint, source, world_id="learning_world", *, difficulty="n
     entities, dialogues, quests = [], [], []
     for i, puzzle in enumerate(puzzles):
         pid, base = puzzle["id"], i * 22
+        mentor = character(puzzle["archetype"])["name"]
         for y in range(1, height - 1):
             tiles[y][base + 21] = "." if y == 9 else "#"
         entities.extend([
-            {"id": f"{pid}_mentor", "type": "npc", "label": "Luna", "x": base + 4, "y": 9,
+            {"id": f"{pid}_mentor", "type": "npc", "label": mentor, "x": base + 4, "y": 9,
              "puzzleId": pid, "dialogueId": f"{pid}_intro"},
             {"id": f"{pid}_console", "type": "console", "label": "Control de energía", "x": base + 7, "y": 9, "puzzleId": pid},
             {"id": f"{pid}_gate", "type": "door", "label": "Compuerta del distrito", "x": base + 21, "y": 9,
@@ -86,27 +113,19 @@ def compile_world(blueprint, source, world_id="learning_world", *, difficulty="n
             for goal in m["goals"]:
                 entities.append({"id": f"{pid}_{goal['id']}", "type": "goal", "label": goal["label"],
                                  "x": ox + goal["x"], "y": oy + goal["y"], "puzzleId": pid, "controlId": goal["id"]})
-        elif puzzle["archetype"] in ("resource_balance", "machine_configuration"):
+        else:
             if puzzle["archetype"] == "machine_configuration":
                 next(e for e in entities if e["id"] == f"{pid}_console")["label"] = m["machine"]["label"]
-            for j, (control, kind) in enumerate(configuration_controls(m)):
-                entities.append({"id": f"{pid}_{control['id']}", "type": kind,
-                                 "label": control["label"], "x": base + 10 + j % 3 * 3, "y": 3 + j // 3 * 3,
-                                 "puzzleId": pid, "controlId": control["id"]})
-        else:
-            controls = m["switches"] if puzzle["archetype"] == "switch_sequence" else m["nodes"]
-            control_type = {"switch_sequence": "switch", "route_network": "router", "node_connect": "connection_node"}[puzzle["archetype"]]
-            for j, control in enumerate(controls):
-                entities.append({"id": f"{pid}_{control['id']}", "type": control_type,
-                                 "label": control["label"], "x": base + 10 + j % 3 * 3, "y": 3 + j // 3 * 3,
-                                 "puzzleId": pid, "controlId": control["id"]})
+            entities.extend({"id": f"{pid}_{control['id']}", "type": kind, "label": control["label"],
+                             "x": base + x, "y": y, "puzzleId": pid, "controlId": control["id"]}
+                            for control, kind, x, y in layout(puzzle))
         quests.append({"id": f"{pid}_quest", "title": puzzle["objective"], "puzzleId": pid, "giver": f"{pid}_mentor"})
         dialogues.extend([
             {"id": f"{pid}_intro", "trigger": {"event": "entity.interacted", "entityId": f"{pid}_mentor"},
-             "speaker": f"{pid}_mentor", "lines": [{"speaker": "Luna", "text": puzzle["introduction"]}],
+             "speaker": f"{pid}_mentor", "lines": [{"speaker": mentor, "text": puzzle["introduction"]}],
              "onComplete": [{"type": "startQuest", "target": f"{pid}_quest"}]},
             {"id": f"{pid}_after", "trigger": {"event": "puzzle.solved", "puzzleId": pid},
-             "speaker": f"{pid}_mentor", "lines": [{"speaker": "Luna", "text": puzzle["reflection"]}],
+             "speaker": f"{pid}_mentor", "lines": [{"speaker": mentor, "text": puzzle["reflection"]}],
              "onComplete": [{"type": "setFlag", "target": f"{pid}_understood"}]},
         ])
     entities.append({"id": "region_exit", "type": "exit", "label": "Siguiente región", "x": width - 2, "y": 9})
@@ -153,18 +172,10 @@ def validate_mechanics(puzzle, source):
             if edge["source"] not in nodes or edge["target"] not in nodes or edge["source"] == edge["target"]:
                 raise ValueError("Red con referencia inválida")
         references = [n["ruleId"] for n in m["nodes"] + m["packets"]]
-    elif m["archetype"] == "machine_configuration":
-        from .machine_configuration import validate
-        validate(m, set(rules))
-        references = [r["ruleId"] for r in m["configurationRules"] + m["goals"]]
-    elif m["archetype"] == "resource_balance":
-        from .resource_balance import validate
-        validate(m, set(rules))
-        references = [r["ruleId"] for r in m["allocationRules"] + m["goals"]]
-    elif m["archetype"] == "node_connect":
-        from .node_connect import validate
-        validate(m, set(rules))
-        references = [r["ruleId"] for r in m["connectionRules"] + m["goals"]]
+    elif m["archetype"] in MODULES:
+        MODULES[m["archetype"]].validate(m, set(rules))
+        group = next(key for key in ("connectionRules", "allocationRules", "configurationRules", "classificationRules", "timelineRules") if key in m)
+        references = [r["ruleId"] for r in m[group] + m["goals"]]
     else:
         unique(m["blocks"], "blocks")
         unique(m["goals"], "goals")
@@ -218,12 +229,8 @@ def validate_world(world, source):
                     raise ValueError("Entidad interactiva sin puzzle")
                 if entity["type"] == "npc" and entity.get("dialogueId") not in dialogues:
                     raise ValueError("NPC sin diálogo")
-                if entity["type"] in ("switch", "router", "connection_node", "resource_load", "resource_target", "machine_slot", "machine_parameter", "goal"):
-                    expected_type = {"switch_sequence": "switch", "route_network": "router", "push_blocks": "goal", "node_connect": "connection_node"}
-                    archetype = puzzles[entity["puzzleId"]]["archetype"]
-                    allowed = {"resource_load", "resource_target"} if archetype == "resource_balance" else {"machine_slot", "machine_parameter"} if archetype == "machine_configuration" else {expected_type[archetype]}
-                    if entity["type"] not in allowed:
-                        raise ValueError("Tipo de control incompatible con el puzzle")
+                if entity["type"] in CONTROL_KINDS and entity["type"] not in CONTROL_TYPES[puzzles[entity["puzzleId"]]["archetype"]]:
+                    raise ValueError("Tipo de control incompatible con el puzzle")
         if world["player"]["spawnRegion"] not in regions:
             raise ValueError("Región de aparición inexistente")
         # v2 slice is one traversable region per chunk. Reject unsupported portals.
@@ -257,14 +264,14 @@ def validate_world(world, source):
                 raise ValueError("Diálogo de consecuencia inválido")
             if len([q for q in quests.values() if q["puzzleId"] == pid]) != 1:
                 raise ValueError("Cada puzzle necesita una misión")
-            controls = [e.get("controlId") for e in region["entities"] if e.get("puzzleId") == pid and e["type"] in ("switch", "router", "connection_node", "resource_load", "resource_target", "machine_slot", "machine_parameter", "goal")]
+            physical = [e.get("controlId") for e in region["entities"] if e.get("puzzleId") == pid and e["type"] in CONTROL_KINDS]
             m = puzzle["mechanics"]
             encounter = next((b for b in world.get('bosses', []) if any(phase['puzzleId']==pid for phase in b['phases'])), None)
-            automatic_reset = encounter['failurePolicy']=='checkpoint' if encounter else puzzle["archetype"] not in ("resource_balance", "machine_configuration")
+            automatic_reset = encounter['failurePolicy']=='checkpoint' if encounter else puzzle["archetype"] not in EDITABLE
             if puzzle["failure"]["autoReset"] != automatic_reset:
                 raise ValueError("WORLD_INTEGRATION_ERROR: recuperación incompatible con el archetype")
-            if puzzle["archetype"] in ("resource_balance", "machine_configuration"):
-                expected_types = {c["id"]: kind for c, kind in configuration_controls(m)}
+            if puzzle["archetype"] in EDITABLE:
+                expected_types = {c["id"]: kind for c, kind in controls(m)}
                 expected = list(expected_types)
                 for entity in region["entities"]:
                     if entity.get("puzzleId") == pid and entity.get("controlId"):
@@ -272,7 +279,7 @@ def validate_world(world, source):
                             raise ValueError("WORLD_INTEGRATION_ERROR: tipo de control incorrecto")
             else:
                 expected = [s["id"] for s in m.get("switches", m.get("nodes", m.get("goals", [])))]
-            if sorted(controls) != sorted(expected):
+            if sorted(physical) != sorted(expected):
                 raise ValueError("Controles físicos incompletos")
             if puzzle["archetype"] == "push_blocks":
                 ox, oy = (puzzle["world"]["offset"][axis] for axis in ("x", "y"))
@@ -388,7 +395,7 @@ def build_walkthrough(world, solutions):
             raise ValueError("La conversación no activa la misión")
         interact(giver)
         trace.extend({"type": "dialogue"} for _ in intro["lines"])
-        if p["archetype"] in ("resource_balance", "machine_configuration"):
+        if p["archetype"] in EDITABLE:
             for control in (e for e in entities.values() if e.get("puzzleId") == p["id"] and e.get("controlId")):
                 find_path(region, player, {(control["x"] + dx, control["y"] + dy) for dx, dy in DIRECTIONS.values()},
                           obstacles | {b for group in blocks.values() for b in group})

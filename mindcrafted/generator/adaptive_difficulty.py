@@ -20,6 +20,10 @@ def parameters(world):
     elif kind == 'machine_configuration':
         choices = sum(len(s['components']) for s in m['slots']) + sum(len(v['values']) for v in m['parameters'])
         rules = len(m['configurationRules']) + len(m['goals'])
+    elif kind == 'classification_zones':
+        choices = len(m['items']) * len(m['zones']); rules = len(m['classificationRules']) + len(m['goals'])
+    elif kind == 'timeline_path':
+        choices = len(m['stages']); rules = len(m['timelineRules']) + len(m['goals'])
     else:
         raise ValueError('UNSUPPORTED_ADAPTIVE_ARCHETYPE')
     return {'choiceCount': choices, 'constraintCount': rules,

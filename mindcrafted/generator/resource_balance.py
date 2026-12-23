@@ -3,6 +3,8 @@
 from . import finite_puzzle as finite
 from .world_schema import ResourceBalance
 
+CONTROLS = (("loads", "resource_load"), ("targets", "resource_target"))
+
 
 def eligibility(source):
     from .mechanic_selector import eligibility as assess
@@ -74,6 +76,14 @@ def simulate(m, state, ignored_rule=None):
             rules[goal["ruleId"]] &= all(value is not None for value in state.values())
     return {"ok": all(rules.values()), "rules": rules, "configuration": dict(state), "loads": loads,
             "incompatible": sorted(incompatible), "overloaded": sorted(overloaded)}
+
+
+def states(m):
+    return finite.states(domains(m))
+
+
+def actions(m, state):
+    return finite.actions(domains(m), state)
 
 
 def solve(puzzle):

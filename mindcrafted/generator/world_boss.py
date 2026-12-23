@@ -1,9 +1,9 @@
 """Bounded composition of existing archetypes. No new puzzle arbitration engine."""
 from copy import deepcopy
-from itertools import product
 import json
 
-from . import finite_puzzle, node_connect, resource_balance, machine_configuration
+from . import finite_puzzle
+from .archetypes import MODULES
 from .knowledge_features import build_structure_graph, objective_from_evidence, normalized
 from .mechanic_selector import MechanicSelector
 from .world_schema import BossBlueprint, BossSpec
@@ -11,8 +11,6 @@ from .world_solver import solve_puzzle
 
 MAX_VARIANTS = 16
 MAX_EVALUATED_STATES = 32768
-MODULES = {'node_connect': node_connect, 'resource_balance': resource_balance,
-           'machine_configuration': machine_configuration}
 
 
 def _key(value):
@@ -37,6 +35,11 @@ def _binding_target(mechanics, binding):
     raise ValueError('BOSS_REFERENCE_ERROR: invalid capacity binding')
 
 
+def _states(puzzle):
+    """Every configuration a phase can be left in, for any registered archetype."""
+    return MODULES[puzzle['mechanics']['archetype']].states(puzzle['mechanics'])
+
+
 def effective_puzzle(puzzle, phase, shared):
     result = deepcopy(puzzle)
     for binding in phase['bindings']:
@@ -49,7 +52,7 @@ def effective_puzzle(puzzle, phase, shared):
 def phase_outputs(phase, state, shared):
     result = dict(shared)
     for output in phase['exports']:
-        value = output['controlId'] in state if output['kind'] == 'edge_present' else state[output['controlId']]
+        value = output['controlId'] in state if output['kind'] in ('edge_present', 'stage_visited') else state[output['controlId']]
         case = next((c for c in output['cases'] if type(c['when']) is type(value) and c['when'] == value), None)
         if case is None:
             raise ValueError('BOSS_SHARED_STATE_ERROR: winning state has no output case')
@@ -102,7 +105,11 @@ def validate_contract(boss, puzzles, source, prior_skills):
                 if output['controlId'] not in {e['id'] for e in mechanics['edges']}:
                     raise ValueError('BOSS_REFERENCE_ERROR: unknown edge output')
                 choices = [False, True]
-            elif output['kind'] == 'configuration_value' and archetype in ('resource_balance','machine_configuration'):
+            elif output['kind'] == 'stage_visited' and archetype == 'timeline_path':
+                if output['controlId'] not in {s['id'] for s in mechanics['stages']}:
+                    raise ValueError('BOSS_REFERENCE_ERROR: unknown stage output')
+                choices = [False, True]
+            elif output['kind'] == 'configuration_value' and hasattr(MODULES[archetype], 'domains'):
                 choices = MODULES[archetype].domains(mechanics).get(output['controlId'])
                 if choices is None:
                     raise ValueError('BOSS_REFERENCE_ERROR: unknown control output')
@@ -117,31 +124,15 @@ def validate_contract(boss, puzzles, source, prior_skills):
         for relation in phase['bindings'] + phase['exports']:
             if relation['ruleId'] not in rules or normalized(relation['evidence']) not in normalized(source):
                 raise ValueError('BOSS_GROUNDING_ERROR: binding must cite source and an educational rule')
+    # Material without quantities cannot justify a transferred budget. Such an
+    # encounter must integrate through distinct mechanics instead of a fake link.
+    if not variables and len(archetypes) != len(phases):
+        raise ValueError('BOSS_SHARED_STATE_ERROR: phases without shared state must combine distinct archetypes')
     if set(variables) != set(producers) or used != set(variables):
         raise ValueError('BOSS_SHARED_STATE_ERROR: every variable needs a producer and later consumer')
     if not 2 <= len(archetypes) <= 4 or set(boss['requiredConcepts']) != concepts or len(boss['requiredConcepts']) != len(concepts):
         raise ValueError('BOSS_CONCEPT_ERROR: combine distinct taught concepts and at least two archetypes')
     return selections
-
-
-def _states(puzzle):
-    m = puzzle['mechanics']
-    if m['archetype'] == 'node_connect':
-        return ([e['id'] for e, on in zip(m['edges'], mask) if on]
-                for mask in product((False,True), repeat=len(m['edges'])))
-    domains = MODULES[m['archetype']].domains(m)
-    return (dict(zip(domains, values)) for values in product(*domains.values()))
-
-
-def _actions(puzzle, state):
-    m = puzzle['mechanics']
-    if m['archetype'] == 'node_connect':
-        edges = {e['id']:e for e in m['edges']}
-        actions = [{'type':'control','controlId':edges[e][k]} for e in state for k in ('source','target')]
-    else:
-        domains = MODULES[m['archetype']].domains(m)
-        actions = [{'type':'control','controlId':k} for k,v in state.items() for _ in range(domains[k].index(v))]
-    return actions + [{'type':'submit'}]
 
 
 def solve_boss(boss, puzzles, source, prior_skills):
@@ -161,7 +152,7 @@ def solve_boss(boss, puzzles, source, prior_skills):
             if total > MAX_EVALUATED_STATES:
                 raise ValueError('BOSS_SOLUTION_BOUNDS: state budget exceeded')
             module = MODULES[puzzle['mechanics']['archetype']]
-            winning = [s for s in _states(puzzle) if module.simulate(puzzle['mechanics'], s)['ok']]
+            winning = [s for s in module.states(puzzle['mechanics']) if module.simulate(puzzle['mechanics'], s)['ok']]
             signatures = frozenset(_key(s) for s in winning)
             for binding in phase['bindings']:
                 variable = binding['variable']
@@ -170,7 +161,7 @@ def solve_boss(boss, puzzles, source, prior_skills):
             proofs.append({'phaseId':phase['id'],'shared':shared,'solutionCount':len(winning),'evaluatedStates':proof['evaluatedStates']})
             for state in winning:
                 output = phase_outputs(phase,state,shared)
-                actions = _actions(puzzle,state)
+                actions = module.actions(puzzle['mechanics'],state)
                 solution = dict(proof, actions=actions, steps=len(actions))
                 solution['solutionEdges' if puzzle['mechanics']['archetype']=='node_connect' else 'solution'] = state
                 route = context['route'] + [{'phaseId':phase['id'],'puzzleId':phase['puzzleId'],

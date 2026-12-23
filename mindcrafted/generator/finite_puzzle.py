@@ -46,10 +46,29 @@ def transition(domains, state, action):
     return dict(state, **{control: choices[(choices.index(state[control]) + 1) % len(choices)]})
 
 
+def states(domains):
+    return [dict(zip(domains, values)) for values in product(*domains.values())]
+
+
+def actions(domains, state):
+    """Selector controls advance one option per interaction."""
+    return [{"type": "control", "controlId": key} for key, value in state.items()
+            for _ in range(domains[key].index(value))] + [{"type": "submit"}]
+
+
 def prove(puzzle, domains, simulate):
-    """Enumerate all states and demonstrate a counterexample for each removed rule."""
+    """Selector mechanisms: enumerate the product of every control domain."""
     bounded(domains)
-    candidates = [dict(zip(domains, values)) for values in product(*domains.values())]
+    # Empty slots/unassigned loads must not artificially depress random success.
+    return prove_states(puzzle, states(domains), initial(domains), simulate,
+                        actions=lambda state: actions(domains, state),
+                        complete=lambda state: all(v is not None for v in state.values()),
+                        sample=lambda rng: {k: rng.choice(v) for k, v in domains.items()},
+                        changes=lambda state: sum(state[k] != v[0] for k, v in domains.items()))
+
+
+def prove_states(puzzle, candidates, start, simulate, *, actions, complete, sample, changes):
+    """Exhaust a finite state set and demonstrate a counterexample for each removed rule."""
     valid, witnesses = [], {}
     rule_ids = {r["id"] for r in puzzle["knowledge"]["requiredRules"]}
     for state in candidates:
@@ -63,28 +82,25 @@ def prove(puzzle, domains, simulate):
     kind = puzzle["mechanics"]["archetype"]
     if not valid:
         raise ValueError(f"UNSOLVABLE {kind}: no existe configuración válida")
-    if initial(domains) in valid:
+    if start in valid:
         raise ValueError(f"EDUCATIONAL_COUPLING_ERROR {kind}: comienza resuelto")
     if rule_ids - witnesses.keys():
         raise ValueError(f"EDUCATIONAL_COUPLING_ERROR {kind}: reglas prescindibles {sorted(rule_ids - witnesses.keys())}")
-    # Empty slots/unassigned loads must not artificially depress random success.
-    complete = [s for s in candidates if all(v is not None for v in s.values())]
-    chance = max(len(valid) / len(candidates), sum(s in valid for s in complete) / max(1, len(complete)))
+    finished = [s for s in candidates if complete(s)]
+    chance = max(len(valid) / len(candidates), sum(s in valid for s in finished) / max(1, len(finished)))
     if chance > puzzle.get("difficulty", {}).get("randomSuccessProbabilityMax", .1):
         raise ValueError(f"RANDOM_SUCCESS_ERROR {kind}: {chance:.4f}")
-    cost = lambda s: sum(domains[key].index(value) for key, value in s.items())
-    valid.sort(key=cost)
+    valid.sort(key=lambda state: len(actions(state)))
     solution = valid[0]
-    actions = [{"type": "control", "controlId": key} for key, value in solution.items()
-               for _ in range(domains[key].index(value))] + [{"type": "submit"}]
+    steps = actions(solution)
     difficulty = puzzle.get("difficulty")
-    if difficulty and not difficulty["minSolutionSteps"] <= len(actions) <= difficulty["maxSolutionSteps"]:
+    if difficulty and not difficulty["minSolutionSteps"] <= len(steps) <= difficulty["maxSolutionSteps"]:
         raise ValueError(f"DIFFICULTY_ERROR {kind}: solución fuera del límite de pasos")
     rng = random.Random(RANDOM_SEED)
-    wins = sum(simulate({k: rng.choice(v) for k, v in domains.items()})["ok"] for _ in range(RANDOM_TRIALS))
-    return {"actions": actions, "steps": len(actions), "solution": solution, "solutionCount": len(valid),
+    wins = sum(simulate(sample(rng))["ok"] for _ in range(RANDOM_TRIALS))
+    return {"actions": steps, "steps": len(steps), "solution": solution, "solutionCount": len(valid),
             "alternativeSolutions": valid[1:4], "evaluatedStates": len(candidates),
-            "minChanges": min(sum(s[k] != v[0] for k, v in domains.items()) for s in valid),
+            "minChanges": min(changes(s) for s in valid),
             "ablationWitnesses": witnesses, "recoverable": True,
             "randomSuccessProbability": chance, "randomSuccessRate": wins / RANDOM_TRIALS,
             "randomTrials": RANDOM_TRIALS, "randomSeed": RANDOM_SEED}

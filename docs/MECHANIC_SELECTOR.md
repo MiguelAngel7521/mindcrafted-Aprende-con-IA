@@ -269,3 +269,9 @@ generación AUTO con mocks y E2E real, y campaña mixta seleccionada.
 - Reproducción del análisis completo de OSTEP contra su informe guardado: PASS.
 
 MECHANIC SELECTOR: DONE
+
+## V2.8
+
+El selector tiene cinco perfiles: se añaden `classification_zones` (intención `classify`) y
+`timeline_path` (intención `order`). Los tres perfiles anteriores conservan sus umbrales.
+Consulta [GENERATIVE_VARIETY.md](GENERATIVE_VARIETY.md) para la gramática y la suite de diversidad.

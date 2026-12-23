@@ -11,6 +11,14 @@
   function status(text) { $('feedback').textContent = text; }
   function localStorageSafe() { try { return window.localStorage; } catch (_) { return null; } }
   function safeLink(value) { try { const url = new URL(value, location.href); return url.origin === location.origin && ['http:', 'https:'].includes(url.protocol) ? url.href : '#'; } catch (_) { return '#'; } }
+  const ACTIONS = {
+    classification_item: (s, id) => s.carrying === id ? 'devolverlo a su lugar' : s.configuration[id] !== null ? 'traerlo de vuelta' : 'recogerlo',
+    classification_zone: s => s.carrying ? 'dejar aquí lo que llevas' : 'retirar el último objeto',
+    timeline_stage: (s, id) => s.configuration.at(-1) === id ? 'retroceder' : s.configuration.includes(id) ? 'revisar esta etapa' : `recorrerla como paso ${s.configuration.length + 1}`
+  };
+  function nearbyClue(entity) {
+    return entity.type === 'classification_item' ? engine.puzzles.get(entity.puzzleId).mechanics.items.find(i => i.id === entity.controlId).clue + ' · ' : '';
+  }
   function refresh() {
     const s = engine.state, p = engine.currentPuzzle(), state = s.puzzles[p.id];
     $('position').textContent = session ? `REGIÓN ${session.index + 1} / ${packageData.campaign.regions.length} · SECTOR ${engine.spec.puzzles.indexOf(p) + 1}` : `SECTOR ${engine.spec.puzzles.indexOf(p) + 1} / ${engine.spec.puzzles.length}`;
@@ -19,14 +27,14 @@
     $('progress').textContent = `${Object.values(s.puzzles).filter(p => p.solved).length} / ${engine.spec.puzzles.length}`;
     $('xp').textContent = (session ? session.xp : s.xp) + ' XP';
     $('quest-title').textContent = p.title; $('objective').textContent = state.solved ? 'Compuerta abierta. Avanza hacia el este para continuar.' : p.objective;
-    const nearby = engine.nearby()[0];
-    $('interaction').textContent = s.dialogue ? 'Luna está conversando contigo. El mundo sigue aquí.' : nearby ? `${nearby.label} · E para ${nearby.type === 'npc' ? 'conversar' : nearby.type === 'router' ? 'cambiar la ruta' : nearby.type === 'connection_node' ? state.selectedNode ? 'conectar/desconectar con el origen seleccionado' : 'seleccionar como origen' : nearby.type === 'machine_slot' ? 'instalar o retirar un componente' : nearby.type === 'machine_parameter' ? 'ajustar el parámetro' : nearby.type === 'resource_load' ? 'reasignar la carga' : nearby.type === 'resource_target' ? 'inspeccionar capacidad' : nearby.type === 'exit' ? 'continuar' : nearby.type === 'switch' ? 'activar' : 'usar la consola'}.` : state.selectedNode ? 'Origen seleccionado. Camina a otro componente y pulsa E. R reinicia.' : 'Explora el distrito. Acércate a un objeto para interactuar.';
+    const nearby = engine.nearby()[0], line = engine.dialogueLine();
+    $('interaction').textContent = s.dialogue ? `${line.speaker} está conversando contigo. El mundo sigue aquí.` : nearby ? `${nearby.label} · ${nearbyClue(nearby)}E para ${nearby.type === 'npc' ? 'conversar' : ACTIONS[nearby.type] ? ACTIONS[nearby.type](s.puzzles[nearby.puzzleId], nearby.controlId) : nearby.type === 'router' ? 'cambiar la ruta' : nearby.type === 'connection_node' ? state.selectedNode ? 'conectar/desconectar con el origen seleccionado' : 'seleccionar como origen' : nearby.type === 'machine_slot' ? 'instalar o retirar un componente' : nearby.type === 'machine_parameter' ? 'ajustar el parámetro' : nearby.type === 'resource_load' ? 'reasignar la carga' : nearby.type === 'resource_target' ? 'inspeccionar capacidad' : nearby.type === 'exit' ? 'continuar' : nearby.type === 'switch' ? 'activar' : 'usar la consola'}.` : state.selectedNode ? 'Origen seleccionado. Camina a otro componente y pulsa E. R reinicia.' : 'Explora el distrito. Acércate a un objeto para interactuar.';
     $('interact').disabled = !nearby && !s.dialogue;
     $('dialogue').hidden = !s.dialogue;
-    const line = engine.dialogueLine();
     if (line) { $('speaker').textContent = line.speaker; $('dialogue-text').textContent = line.text; }
     $('completion').hidden = !(session ? session.completed : s.completed);
     $('inventory').textContent = `${(session ? session.inventory : s.inventory).length} núcleos de energía recuperados.`;
+    $('undo').disabled = !engine.canUndo((engine.bossSystem.currentPuzzle() || p).id);
     $('reset').disabled = state.solved || !engine.active(p.id) || !!s.dialogue;
     const nextKey = JSON.stringify([p.id, s.quests, tracker.summary().records]);
     if (nextKey !== uiKey) {
@@ -43,6 +51,55 @@
     const clipped = text.length > 23 ? text.slice(0, 21) + '…' : text;
     const width = Math.min(max, ctx.measureText(clipped).width + 10);
     ctx.fillRect(x - width / 2, y - 11, width, 17); ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.fillText(clipped, x, y + 1, max - 6);
+  }
+  function wrapLabel(text, x, y, color, max = 134) {
+    // Academic names are often long: two short lines stay readable where one would be cut.
+    const words = text.split(' '), lines = [''];
+    for (const word of words) {
+      if (lines.at(-1) && (lines.at(-1) + ' ' + word).length > 19) lines.push(word); else lines[lines.length - 1] += (lines.at(-1) ? ' ' : '') + word;
+    }
+    if (lines.length > 2) { lines[1] = lines.slice(1).join(' ').slice(0, 18) + '…'; lines.length = 2; }
+    lines.forEach((line, i) => label(line, x, y + i * 16, color, max));
+    return lines.length * 16;
+  }
+  function relic(id, x, y, color, size = 4) {
+    // Deterministic mirrored glyph: every object is recognizable without revealing its category.
+    let seed = 2166136261;
+    for (const c of id) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0;
+    rect(x - size * 3.5, y - size * 3.5, size * 7, size * 7, '#0a1d25');
+    for (let row = 0; row < 5; row++) for (let col = 0; col < 3; col++) {
+      seed = Math.imul(seed ^ (seed >>> 13), 1274126177) >>> 0;
+      if (seed % 5 < 3) for (const c of new Set([col, 4 - col])) rect(x + (c - 2.5) * size, y + (row - 2.5) * size, size, size, color);
+    }
+  }
+  function drawArchive(p) {
+    const s = engine.state.puzzles[p.id], result = core.classificationZones.result(p.mechanics, s.configuration);
+    for (const e of engine.entities.values()) {
+      if (e.puzzleId !== p.id || e.type !== 'classification_zone') continue;
+      const [x, y] = screen(e.x + .5, e.y + 1), wide = p.mechanics.zones.length === 2 ? 190 : 138;
+      const failed = !!s.effect && result.affectedZones.includes(e.controlId);
+      rect(x - wide / 2, y + 2, wide, 150, s.solved ? '#1d463a' : failed ? '#4a2d2b' : '#1b3a42');
+      ctx.strokeStyle = s.solved ? '#96efbe' : failed ? '#ee977a' : '#3d6871'; ctx.lineWidth = 2; ctx.strokeRect(x - wide / 2 + 3, y + 5, wide - 6, 144);
+      const stored = p.mechanics.items.filter(i => s.configuration[i.id] === e.controlId);
+      stored.forEach((item, i) => {
+        const col = stored.length > 3 ? i % 2 : .5, row = stored.length > 3 ? Math.floor(i / 2) : i, px = x + (col - .5) * 62, py = y + 34 + row * 44;
+        const bob = s.solved && !reduced.matches ? Math.sin(time * 3 + i) * 2 : 0;
+        relic(item.id, px, py + bob - 5, s.solved ? '#b9f5d0' : '#e0c98a', 3); label(item.label, px, py + 15, '#e5ede9', stored.length > 3 ? 62 : 130);
+      });
+    }
+  }
+  function drawTimeline(p) {
+    const s = engine.state.puzzles[p.id], path = s.configuration;
+    const controls = new Map([...engine.entities.values()].filter(e => e.puzzleId === p.id && e.type === 'timeline_stage').map(e => [e.controlId, e]));
+    const points = path.map(id => screen(controls.get(id).x + .5, controls.get(id).y + .9));
+    const color = s.solved ? '#96efbe' : s.effect && !s.effect.ok ? '#ee977a' : '#73babc';
+    for (let i = 1; i < points.length; i++) {
+      const [ax, ay] = points[i - 1], [bx, by] = points[i];
+      ctx.strokeStyle = color; ctx.lineWidth = 6; ctx.globalAlpha = .35; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.lineWidth = 2; ctx.globalAlpha = 1; ctx.stroke();
+      const phase = reduced.matches ? .5 : (time * .6 + i * .13) % 1;
+      rect(ax + (bx - ax) * phase - 4, ay + (by - ay) * phase - 4, 8, 8, s.solved ? '#e8ffd1' : color);
+    }
   }
   function drawConnections(p) {
     const state = engine.state.puzzles[p.id], connections = new Set(state.effect?.connections || state.connections);
@@ -142,6 +199,8 @@
     }
     for (const p of engine.puzzles.values()) {
       const s = engine.state.puzzles[p.id];
+      if (p.archetype === 'classification_zones') { drawArchive(p); continue; }
+      if (p.archetype === 'timeline_path') { drawTimeline(p); continue; }
       if (p.archetype === 'machine_configuration') { drawMachine(p); continue; }
       if (p.archetype === 'resource_balance') { drawResource(p); continue; }
       if (p.archetype === 'node_connect') { drawConnections(p); continue; }
@@ -188,7 +247,11 @@
           if (e.type === 'npc') ctx.filter = 'hue-rotate(100deg)';
           ctx.drawImage(sprite, frame * 32, 0, 32, 48, x + 5, y - 20, 38, 58); ctx.filter = 'none';
         } else { rect(x + 14, y + 7, 20, 29, e.type === 'npc' ? '#bcaada' : '#6cd3aa'); rect(x + 14, y - 3, 20, 17, '#edcc9d'); rect(x + 12, y - 6, 24, 8, '#3f596c'); rect(x + 16, y + 35, 6, 7, '#172129'); rect(x + 27, y + 35, 6, 7, '#172129'); }
-        if (e.type === 'npc') label(s.solved ? 'Luna · ✓' : 'Luna · !', x + 24, y - 24, '#d5c2e9');
+        if (e.type === 'npc') label(`${e.label} · ${s.solved ? '✓' : '!'}`, x + 24, y - 24, '#d5c2e9');
+        else for (const [id, held] of Object.entries(engine.state.puzzles)) if (held.carrying) {
+          relic(held.carrying, x + 24, y - 34, '#e0c98a', 3);
+          label(engine.puzzles.get(id).mechanics.items.find(i => i.id === held.carrying).label, x + 24, y - 54, '#ffe9a8');
+        }
       } else if (e.type === 'block') { rect(x + 7, y + 6, 34, 34, '#b88e58'); rect(x + 11, y + 10, 26, 24, '#665b46'); label(e.label, x + 24, y + 24, '#fff0c1', 42); }
       else if (e.type === 'machine_slot' || e.type === 'machine_parameter') {
         const m = engine.puzzles.get(e.puzzleId).mechanics, isSlot = e.type === 'machine_slot';
@@ -208,6 +271,27 @@
         label(e.label, x + 24, y - 10, '#c5e1d9', 140);
         label(value?.label || 'Sin componente', x + 24, y + 56, color, 140);
         if (failed) label('REVISAR', x + 24, y + 74, '#ee977a', 100);
+      }
+      else if (e.type === 'classification_item') {
+        const away = s.configuration[e.controlId] !== null || s.carrying === e.controlId;
+        rect(x + 8, y + 26, 32, 14, '#4a686c'); rect(x + 12, y + 22, 24, 6, away ? '#0a1d25' : '#7d9a8f');
+        if (!away) relic(e.controlId, x + 24, y + 9 + (reduced.matches ? 0 : Math.sin(time * 2 + e.x) * 1.5), '#e0c98a');
+        wrapLabel(e.label, x + 24, y + 54, away ? '#7d9a8f' : '#e5ede9');
+      }
+      else if (e.type === 'classification_zone') {
+        const failed = s.effect && s.effect.affectedZones.includes(e.controlId), color = s.solved ? '#86d9ab' : failed ? '#ee977a' : s.carrying ? '#e0bf7e' : '#73babc';
+        rect(x + 4, y + 10, 40, 32, '#4a686c'); rect(x + 8, y + 14, 32, 18, '#0a1d25'); rect(x + 14, y + 20, 20, 5, color);
+        if (s.carrying && !s.solved) { const lift = reduced.matches ? 0 : Math.sin(time * 5) * 3; rect(x + 21, y - 32 + lift, 6, 9, color); rect(x + 17, y - 25 + lift, 14, 4, color); }
+        wrapLabel(e.label, x + 24, y - 10, color);
+      }
+      else if (e.type === 'timeline_stage') {
+        const order = s.configuration.indexOf(e.controlId), failed = s.effect && !s.effect.ok && s.effect.affectedStages.includes(e.controlId);
+        const color = s.solved ? '#96efbe' : failed ? '#ee977a' : order >= 0 ? '#e0bf7e' : '#4f7078';
+        ctx.fillStyle = '#0a1d25'; ctx.beginPath(); ctx.ellipse(x + 24, y + 36, 24, 11, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = color; ctx.lineWidth = order >= 0 ? 3 : 1; ctx.stroke();
+        rect(x + 18, y - 2, 12, 38, '#3b565c'); rect(x + 14, y - 8, 20, 18, order >= 0 || s.solved ? color : '#0a1d25');
+        if (order >= 0) label(String(order + 1), x + 24, y + 4, '#fff3cf', 24);
+        wrapLabel(e.label, x + 24, y + 62, order >= 0 ? color : '#c5e1d9', 150);
       }
       else if (e.type === 'resource_load' || e.type === 'resource_target') {
         const m = engine.puzzles.get(e.puzzleId).mechanics, result = core.resourceBalance.result(m, s.configuration);
@@ -241,7 +325,7 @@
         if (failed) label('REVISAR RELACIÓN', x + 24, y + 72, '#ee977a', 120);
       }
       else {
-        const network = ['route_network', 'node_connect', 'resource_balance', 'machine_configuration'].includes(engine.puzzles.get(e.puzzleId)?.archetype);
+        const network = ['route_network', 'node_connect', 'resource_balance', 'machine_configuration', 'classification_zones', 'timeline_path'].includes(engine.puzzles.get(e.puzzleId)?.archetype);
         const routes = s?.effect?.routes || s?.routes;
         const active = s?.solved || (e.type === 'switch' ? s?.sequence.includes(e.controlId) : !!routes?.[e.controlId]);
         const congested = s?.effect?.congested?.includes(e.controlId);
@@ -320,6 +404,7 @@
     $('interact').onclick = () => action(() => engine.interact());
     $('advance').onclick = () => action(() => engine.advanceDialogue());
     $('hint').onclick = () => action(() => engine.hint());
+    $('undo').onclick = () => action(() => engine.undo());
     $('reset').onclick = () => action(() => engine.reset());
     $('pause').onclick = pause;
     window.addEventListener('keydown', event => {
@@ -327,7 +412,7 @@
       const k = event.key.length === 1 ? event.key.toLowerCase() : event.key;
       if (k === 'Escape') { if (!event.repeat) pause(); return; }
       if (keyMap[k]) { event.preventDefault(); if (!event.repeat) { held = keyMap[k]; heldAt = performance.now(); action(() => engine.move(held)); } }
-      else if (['e', 'r', 'h'].includes(k)) { event.preventDefault(); if (!event.repeat) action(() => k === 'e' ? engine.interact() : k === 'r' ? engine.reset() : engine.hint()); }
+      else if (['e', 'r', 'h', 'z'].includes(k)) { event.preventDefault(); if (!event.repeat) action(() => k === 'e' ? engine.interact() : k === 'r' ? engine.reset() : k === 'z' ? engine.undo() : engine.hint()); }
     });
     window.addEventListener('keyup', event => { if (keyMap[event.key] || keyMap[event.key.toLowerCase()]) release(); });
     window.addEventListener('blur', release);

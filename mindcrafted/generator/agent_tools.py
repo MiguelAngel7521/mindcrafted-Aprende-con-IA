@@ -13,7 +13,7 @@ from .knowledge_features import build_structure_graph, LearningObjective
 from .mechanic_selector import MechanicSelector
 from .structured_schema import schema_hash
 from .world_schema import Data, Id, Text, Blueprint, BossBlueprint
-from .campaign_plan import CampaignPlan, validate_plan, validate_realization, validate_compiled_plan
+from .campaign_plan import CampaignPlan, Intent, Mechanic, validate_plan, validate_realization, validate_compiled_plan
 
 
 class EmptyArguments(Data):
@@ -24,8 +24,8 @@ class SelectionArguments(Data):
     objectiveId: Id
     text: Text
     relationIds: list[Id] = Field(min_length=1, max_length=1024)
-    intent: Literal['explore', 'connect', 'distribute', 'configure']
-    mode: Literal['AUTO', 'node_connect', 'resource_balance', 'machine_configuration']
+    intent: Intent
+    mode: Literal['AUTO'] | Mechanic
 
 
 class DesignArguments(Data):

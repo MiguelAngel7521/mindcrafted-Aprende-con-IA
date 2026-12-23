@@ -21,14 +21,19 @@ class MechanicProfile:
             additional = features['quantifiedCapacityCount'] > 0
         elif self.id == 'machine_configuration':
             additional = features['dependencyCount'] + features['compatibilityCount'] > 0
+        elif self.id == 'classification_zones':
+            # Enough objects and groups to make guessing unrewarding (at most 10%).
+            additional = features['categoryCount'] >= 2 and min(features['categoryCount'], 4) ** features['memberCount'] >= 10
+        elif self.id == 'timeline_path':
+            additional = features['sequenceDepth'] >= 4
         eligible = eligible and additional
         ratio = count / max(1, features['relationCount'])
         if self.id == 'node_connect':
-            specialized = min(features['relationCount'], features['resourceCount'] + features['configurationCount'])
+            specialized = min(features['relationCount'], sum(features[p.signal + 'Count'] for p in PROFILES if p.id != 'node_connect'))
             structural = 1 - specialized / max(1, features['relationCount'])
             score = .55 + .25 * structural + .1 * min(count / 6, 1)
         else:
-            extra = ('capacityCount', 'quantityCount') if self.id == 'resource_balance' else ('dependencyCount', 'parameterCount')
+            extra = EXTRA_EVIDENCE[self.id]
             score = .65 + .2 * ratio + .05 * sum(features[k] > 0 for k in extra)
         bonus = .04 if objective.intent == self.intent else 0
         score = round(min(1, score + bonus), 4) if eligible else 0.0
@@ -40,6 +45,10 @@ class MechanicProfile:
             reasons.append(f"Quantified budget required: {features['quantifiedCapacityCount']} capacity relationships with quantities in the same evidence")
         elif self.id == 'machine_configuration':
             reasons.append(f"Linked controls required: {features['dependencyCount']} dependencies and {features['compatibilityCount']} compatibilities")
+        elif self.id == 'classification_zones':
+            reasons.append(f"Taxonomy required: {features['categoryCount']} categories with {features['memberCount']} members, {features['criterionCount']} with a stated reason")
+        elif self.id == 'timeline_path':
+            reasons.append(f"Causal chain required: longest consistent chain has {features['sequenceDepth']} stages; minimum 4")
         if not eligible:
             reasons.append('Insufficient structural evidence; no fallback')
         return {'archetype': self.id, 'eligible': eligible, 'score': score, 'reasons': reasons,
@@ -47,16 +56,22 @@ class MechanicProfile:
                 'relationshipCount': count, 'evidenceRelationIds': features['featureEvidence'][self.signal]}
 
 
+EXTRA_EVIDENCE = {'resource_balance': ('capacityCount', 'quantityCount'),
+                  'machine_configuration': ('dependencyCount', 'parameterCount'),
+                  'classification_zones': ('categoryCount', 'criterionCount'),
+                  'timeline_path': ('sequenceDepth', 'dependencyCount')}
 PROFILES = tuple(MechanicProfile(*args) for args in (
     ('node_connect', 'connection', 'connect'),
     ('resource_balance', 'resource', 'distribute'),
-    ('machine_configuration', 'configuration', 'configure')))
+    ('machine_configuration', 'configuration', 'configure'),
+    ('classification_zones', 'classification', 'classify'),
+    ('timeline_path', 'sequence', 'order')))
 PROFILE_BY_ID = {p.id: p for p in PROFILES}
 AMBIGUITY_MARGIN = .05
 
 
 def eligibility(source, archetype):
-    """Common public source contract used by all three archetype entry points."""
+    """Common public source contract used by every archetype entry point."""
     graph = build_structure_graph(source)
     objective = LearningObjective('source', 'Analyze source structure')
     features = extract_features(graph, source, objective)
@@ -108,7 +123,7 @@ def puzzle_eligibility(puzzle, source):
     archetype = puzzle['mechanics']['archetype']
     if archetype not in PROFILE_BY_ID:
         return {'archetype': archetype, 'eligible': True, 'status': 'LEGACY_COMPATIBILITY',
-                'reasons': ['Existing V1-compatible archetype outside the three-profile selector']}
+                'reasons': ['Existing V1-compatible archetype outside the selector profiles']}
     graph = build_structure_graph(source)
     objective = objective_from_evidence(graph, puzzle['objective'],
                                        [r['evidence'] for r in puzzle['knowledge']['requiredRules']],

@@ -3,6 +3,8 @@
 from . import finite_puzzle as finite
 from .world_schema import MachineConfiguration
 
+CONTROLS = (("slots", "machine_slot"), ("parameters", "machine_parameter"))
+
 
 def eligibility(source):
     from .mechanic_selector import eligibility as assess
@@ -122,6 +124,14 @@ def simulate(m, state, ignored_rule=None):
             failures.append({"kind": kind, "ruleId": rule["ruleId"], "controls": controls})
     return {"ok": all(rules.values()), "rules": rules, "configuration": dict(state),
             "failures": failures, "affectedControls": sorted(affected), "capacities": capacities}
+
+
+def states(m):
+    return finite.states(domains(m))
+
+
+def actions(m, state):
+    return finite.actions(domains(m), state)
 
 
 def solve(puzzle):

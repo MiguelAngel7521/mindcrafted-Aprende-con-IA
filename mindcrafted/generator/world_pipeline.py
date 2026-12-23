@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 from uuid import uuid4
 
+from .archetypes import NAMES, schema_version as blueprint_version
 from .prompts import WORLD_DESIGN_SYSTEM, WORLD_JUDGE_SYSTEM
 from .world import compile_world, schema_check, unique, validate_mechanics, world_hash
 from .world_package import CHECKS, JUDGE_SCHEMA, check_judge, make_package, quality_gate, write_world_package
@@ -20,7 +21,9 @@ def content_error_category(error, stage):
         return error.category
     for category in ("UNSOLVABLE", "REFERENCE_ERROR", "EDUCATIONAL_COUPLING_ERROR", "RANDOM_SUCCESS_ERROR",
                      "OBJECTIVE_SCOPE_ERROR", "INELIGIBLE_MECHANIC", "DIFFICULTY_ERROR", "WORLD_INTEGRATION_ERROR", "PERSISTENCE_ERROR", "SOLUTION_BOUNDS_ERROR",
-                     "SOURCE_TOO_WEAK_FOR_NODE_CONNECT", "SOURCE_TOO_WEAK_FOR_RESOURCE_BALANCE", "SOURCE_TOO_WEAK_FOR_MACHINE_CONFIGURATION"):
+                     "ITEM_WITHOUT_VALID_ZONE", "AMBIGUOUS_CLASSIFICATION", "CONTRADICTORY_RULES", "SPOILER_ERROR",
+                     "CYCLIC_SEQUENCE", "UNREACHABLE_STAGE", "MISSING_PREREQUISITE", "AMBIGUOUS_REQUIRED_ORDER",
+                     *("SOURCE_TOO_WEAK_FOR_" + name.upper() for name in NAMES)):
         if category in str(error):
             return category
     return {"schema": "LLM_SCHEMA_ERROR", "semantic": "SEMANTIC_VALIDATION_ERROR",
@@ -72,7 +75,7 @@ async def generate_campaign(source, output_dir, *, generate, parse_json, chunk_i
     previous_context["skills"] = list(dict.fromkeys(r["skill"] for r in retained))
     generation_id = generation_id or str(uuid4())
     response_schema = blueprint_response_schema(archetype, allowed_archetypes=selection_context["allowedMechanics"])
-    schema_version = "world-blueprint-2" + ("/" + archetype.replace("_", "-") + "-1" if archetype in ("node_connect", "resource_balance", "machine_configuration") else "")
+    schema_version = blueprint_version(archetype)
 
     def record(stage, status, attempt, **details):
         event = {"generation_id": generation_id, "stage": stage, "status": status,

@@ -16,7 +16,8 @@
   function outputs(phase, puzzleState, shared) {
     const next = {...shared};
     for (const output of phase.exports) {
-      const value = output.kind === 'edge_present' ? puzzleState.connections.includes(output.controlId) : puzzleState.configuration[output.controlId];
+      const value = output.kind === 'edge_present' ? puzzleState.connections.includes(output.controlId) :
+        output.kind === 'stage_visited' ? puzzleState.configuration.includes(output.controlId) : puzzleState.configuration[output.controlId];
       const found = output.cases.find(c => c.when === value);
       if (!found) throw new Error('BOSS_SHARED_STATE_ERROR: output case missing');
       next[output.variable] = found.value;

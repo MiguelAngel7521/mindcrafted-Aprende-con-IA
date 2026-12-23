@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
+from .archetypes import EDITABLE
 from .world import DIRECTIONS, find_path, validate_world, world_hash
 from .world_knowledge import build_knowledge_graph
 from .world_solver import network_result, route_options
@@ -47,7 +48,7 @@ def render_html(package):
         css = css.replace("/assets/fonts/PixelifySans.ttf", "data:font/ttf;base64," + base64.b64encode(font.read_bytes()).decode())
     html = html.replace('<link rel="stylesheet" href="/engine/world/style.css">', '<style>' + css + '</style>')
     for script in ("bkt.js", "world/event-bus.js", "world/flag-system.js", "world/quest-system.js",
-                   "world/npc-contract.js", "world/npc-context.js", "world/dialogue-system.js", "world/node-connect.js", "world/finite-state.js", "world/resource-balance.js", "world/machine-configuration.js", "world/boss-system.js", "world/core.js", "world/difficulty-policy.js", "world/campaign.js", "world/runtime.js"):
+                   "world/npc-contract.js", "world/npc-context.js", "world/dialogue-system.js", "world/node-connect.js", "world/finite-state.js", "world/resource-balance.js", "world/machine-configuration.js", "world/classification-zones.js", "world/timeline-path.js", "world/boss-system.js", "world/core.js", "world/difficulty-policy.js", "world/campaign.js", "world/runtime.js"):
         code = '<script>' + (ENGINE / script).read_text(encoding="utf-8") + '</script>'
         if script == "world/runtime.js":
             code = '<script id="world-data" type="application/json">' + data + '</script>' + code
@@ -143,7 +144,7 @@ def browser_probe(package, walkthrough, screenshot=None):
                     current_world = page.evaluate('worldEngine.spec') if package.get("campaign") else package["world"]
                     for puzzle in current_world["puzzles"]:
                         key = (region_index, puzzle["id"])
-                        if puzzle["archetype"] in ("resource_balance", "machine_configuration") and key not in recovered_connections and page.evaluate("id => worldEngine.active(id) && !worldEngine.state.dialogue", puzzle["id"]):
+                        if puzzle["archetype"] in EDITABLE and key not in recovered_connections and page.evaluate("id => worldEngine.active(id) && !worldEngine.state.dialogue", puzzle["id"]):
                             effective = page.evaluate("id => worldEngine.puzzles.get(id)", puzzle['id'])
                             _probe_configuration_recovery(page, current_world, effective, keys)
                             recovered_connections.add(key)
@@ -246,15 +247,15 @@ def _probe_connection_recovery(page, world, puzzle, keys, screenshot=None):
 
 def _probe_configuration_recovery(page, world, puzzle, keys):
     """Exercise editable failures and partial/failed reload using real keyboard input."""
-    from . import resource_balance, machine_configuration
-    mechanism = resource_balance if puzzle["archetype"] == "resource_balance" else machine_configuration
+    mechanism = EDITABLE[puzzle["archetype"]]
     m, pid = puzzle["mechanics"], puzzle["id"]
-    domains, initial = mechanism.domains(m), mechanism.initial(m)
+    initial = mechanism.initial(m)
     # A rule may group many constraints, with its first ablation witness equal
     # to the initial state. Recovery needs an actual edited, failing state.
-    bad = next((state for values in product(*domains.values())
-                if all(value is not None for value in values)
-                and (state := dict(zip(domains, values))) != initial and not mechanism.simulate(m, state)["ok"]), None)
+    full = max(len(mechanism.actions(m, state)) for state in mechanism.states(m)) if puzzle["archetype"] == "timeline_path" else 0
+    bad = next((state for state in mechanism.states(m)
+                if (len(state) + 1 == full if full else all(value is not None for value in state.values()))
+                and state != initial and not mechanism.simulate(m, state)["ok"]), None)
     if bad is None:
         raise ValueError(f"E2E_ERROR {pid}: no hay una configuración fallida editable para probar recuperación")
     original = page.evaluate("worldEngine.snapshot()")
@@ -288,18 +289,17 @@ def _probe_configuration_recovery(page, world, puzzle, keys):
         page.wait_for_function("window.worldEngine && document.getElementById('loading').hidden")
         install_continuity_guard(page)
         restored = page.evaluate("id => worldEngine.state.puzzles[id]", pid)
-        for field in ("configuration", "effect", "attempts", "errors"):
-            assert restored[field] == state[field], "PERSISTENCE_ERROR: " + field
+        for field in ("configuration", "effect", "attempts", "errors", "carrying", "history"):
+            assert restored.get(field) == state.get(field), "PERSISTENCE_ERROR: " + field
         assert page.evaluate("__MINDCRAFTED_TEST__.getBKT()") == bkt
 
     partial = False
-    for control, target in bad.items():
-        count = domains[control].index(target)
-        if count:
-            touch(next(e for e in entities.values() if e.get("puzzleId") == pid and e.get("controlId") == control), count)
-            if not partial:
-                reload()
-                partial = True
+    for action in mechanism.actions(m, bad)[:-1]:
+        touch(next(e for e in entities.values() if e.get("puzzleId") == pid and e.get("controlId") == action["controlId"]))
+        # Reload once with an edited, unsubmitted configuration, even while carrying an object.
+        if not partial:
+            reload()
+            partial = True
     touch(entities[puzzle["world"]["anchorEntity"]])
     state = page.evaluate("id => worldEngine.state.puzzles[id]", pid)
     assert not state["solved"] and state["attempts"] == state["errors"] == 1

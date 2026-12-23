@@ -107,14 +107,24 @@ def simulate(mechanics, connections, ignored_rule=None):
             "unreachable": unreachable, "degreeErrors": sorted(degree_errors), "cycleNodes": sorted(cycles)}
 
 
+def states(mechanics):
+    return [[edge["id"] for edge, selected in zip(mechanics["edges"], mask) if selected]
+            for mask in product((False, True), repeat=len(mechanics["edges"]))]
+
+
+def actions(mechanics, connections):
+    edges = {edge["id"]: edge for edge in mechanics["edges"]}
+    return [{"type": "control", "controlId": edges[edge][end]} for edge in connections
+            for end in ("source", "target")] + [{"type": "submit"}]
+
+
 def solve(puzzle):
     """Exhaust all <=4096 graphs; prove multiplicity and causal educational rules."""
     mechanics = puzzle["mechanics"]
     rule_ids = {rule["id"] for rule in puzzle["knowledge"]["requiredRules"]}
     validate(mechanics, rule_ids)
     edges = mechanics["edges"]
-    candidates = [[edge["id"] for edge, selected in zip(edges, mask) if selected]
-                  for mask in product((False, True), repeat=len(edges))]
+    candidates = states(mechanics)
     valid, invalid = [], []
     for connections in candidates:
         (valid if simulate(mechanics, connections)["ok"] else invalid).append(connections)
@@ -132,16 +142,12 @@ def solve(puzzle):
     order = {edge["id"]: i for i, edge in enumerate(edges)}
     valid.sort(key=lambda ids: (len(ids), [order[edge] for edge in ids]))
     solution = valid[0]
-    actions = []
-    for edge_id in solution:
-        edge = edges[order[edge_id]]
-        actions.extend({"type": "control", "controlId": edge[key]} for key in ("source", "target"))
-    actions.append({"type": "submit"})
-    if difficulty and not difficulty["minSolutionSteps"] <= len(actions) <= difficulty["maxSolutionSteps"]:
+    steps = actions(mechanics, solution)
+    if difficulty and not difficulty["minSolutionSteps"] <= len(steps) <= difficulty["maxSolutionSteps"]:
         raise ValueError("DIFFICULTY_ERROR node_connect: solución fuera del límite de pasos")
     rng = random.Random(RANDOM_SEED)
     random_wins = sum(simulate(mechanics, [e["id"] for e in edges if rng.getrandbits(1)])["ok"] for _ in range(RANDOM_TRIALS))
-    return {"actions": actions, "steps": len(actions), "solutionEdges": solution,
+    return {"actions": steps, "steps": len(steps), "solutionEdges": solution,
             "solutionCount": len(valid), "alternativeSolutions": valid[1:4], "evaluatedStates": len(candidates),
             "randomSuccessProbability": chance, "randomSuccessRate": random_wins / RANDOM_TRIALS,
             "randomTrials": RANDOM_TRIALS, "randomSeed": RANDOM_SEED}

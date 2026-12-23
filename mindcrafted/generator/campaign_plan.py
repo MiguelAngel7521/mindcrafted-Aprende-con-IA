@@ -7,7 +7,8 @@ from .npc_schema import NPCProfile
 from .knowledge_features import build_structure_graph, LearningObjective, normalized
 from .mechanic_selector import MechanicSelector, verify_objective_binding
 
-Mechanic = Literal['node_connect', 'resource_balance', 'machine_configuration']
+Mechanic = Literal['node_connect', 'resource_balance', 'machine_configuration', 'classification_zones', 'timeline_path']
+Intent = Literal['explore', 'connect', 'distribute', 'configure', 'classify', 'order']
 Stage = Literal['introduce', 'practice', 'apply', 'combine']
 Ids = Annotated[list[Id], Field(max_length=24)]
 
@@ -28,7 +29,7 @@ class PlannedObjective(Data):
     prerequisites: Ids
     expectedMastery: Annotated[float, Field(ge=0.5, le=1)]
     difficulty: Stage
-    intent: Literal['explore', 'connect', 'distribute', 'configure']
+    intent: Intent
 
     def objective(self):
         return LearningObjective(self.id, self.text, tuple(self.relations), tuple(self.concepts), self.intent)

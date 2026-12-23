@@ -21,6 +21,27 @@
       "title": "AcyclicConnections",
       "type": "object"
     },
+    "AllClassified": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "all_classified",
+          "title": "Kind",
+          "type": "string"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ruleId"
+      ],
+      "title": "AllClassified",
+      "type": "object"
+    },
     "Anchor": {
       "additionalProperties": false,
       "properties": {
@@ -259,7 +280,8 @@
         "kind": {
           "enum": [
             "edge_present",
-            "configuration_value"
+            "configuration_value",
+            "stage_visited"
           ],
           "title": "Kind",
           "type": "string"
@@ -399,7 +421,6 @@
             "$ref": "#/$defs/BossVariable"
           },
           "maxItems": 3,
-          "minItems": 1,
           "title": "Sharedstate",
           "type": "array"
         },
@@ -476,6 +497,117 @@
         "values"
       ],
       "title": "BossVariable",
+      "type": "object"
+    },
+    "ClassificationItem": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "clue": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Clue",
+          "type": "string"
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 6,
+          "title": "Properties"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "clue",
+        "properties"
+      ],
+      "title": "ClassificationItem",
+      "type": "object"
+    },
+    "ClassificationZones": {
+      "additionalProperties": false,
+      "properties": {
+        "archetype": {
+          "const": "classification_zones",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "schemaVersion": {
+          "const": 1,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Switch"
+          },
+          "minItems": 2,
+          "maxItems": 10,
+          "title": "Properties"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ClassificationItem"
+          },
+          "maxItems": 6,
+          "minItems": 3,
+          "title": "Items",
+          "type": "array"
+        },
+        "zones": {
+          "items": {
+            "$ref": "#/$defs/Switch"
+          },
+          "maxItems": 4,
+          "minItems": 2,
+          "title": "Zones",
+          "type": "array"
+        },
+        "classificationRules": {
+          "items": {
+            "$ref": "#/$defs/ZoneMembership"
+          },
+          "maxItems": 8,
+          "minItems": 2,
+          "title": "Classificationrules",
+          "type": "array"
+        },
+        "goals": {
+          "items": {
+            "$ref": "#/$defs/AllClassified"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Goals",
+          "type": "array"
+        }
+      },
+      "required": [
+        "archetype",
+        "schemaVersion",
+        "properties",
+        "items",
+        "zones",
+        "classificationRules",
+        "goals"
+      ],
+      "title": "ClassificationZones",
       "type": "object"
     },
     "CompatibleConnections": {
@@ -1084,6 +1216,9 @@
             "resource_target",
             "machine_slot",
             "machine_parameter",
+            "classification_item",
+            "classification_zone",
+            "timeline_stage",
             "door",
             "exit",
             "goal"
@@ -1844,12 +1979,14 @@
         "mechanics": {
           "discriminator": {
             "mapping": {
+              "classification_zones": "#/$defs/ClassificationZones",
               "machine_configuration": "#/$defs/MachineConfiguration",
               "node_connect": "#/$defs/NodeConnect",
               "push_blocks": "#/$defs/Blocks",
               "resource_balance": "#/$defs/ResourceBalance",
               "route_network": "#/$defs/Network",
-              "switch_sequence": "#/$defs/Sequence"
+              "switch_sequence": "#/$defs/Sequence",
+              "timeline_path": "#/$defs/TimelinePath"
             },
             "propertyName": "archetype"
           },
@@ -1871,6 +2008,12 @@
             },
             {
               "$ref": "#/$defs/MachineConfiguration"
+            },
+            {
+              "$ref": "#/$defs/ClassificationZones"
+            },
+            {
+              "$ref": "#/$defs/TimelinePath"
             }
           ],
           "title": "Mechanics"
@@ -1914,7 +2057,9 @@
             "push_blocks",
             "node_connect",
             "resource_balance",
-            "machine_configuration"
+            "machine_configuration",
+            "classification_zones",
+            "timeline_path"
           ],
           "title": "Archetype",
           "type": "string"
@@ -2386,6 +2531,292 @@
       "title": "Switch",
       "type": "object"
     },
+    "TimelineBranch": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "one_of",
+          "title": "Kind",
+          "type": "string"
+        },
+        "stages": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 2,
+          "title": "Stages",
+          "type": "array"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "stages",
+        "ruleId"
+      ],
+      "title": "TimelineBranch",
+      "type": "object"
+    },
+    "TimelineDuration": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "duration",
+          "title": "Kind",
+          "type": "string"
+        },
+        "max": {
+          "maximum": 600,
+          "minimum": 1,
+          "title": "Max",
+          "type": "integer"
+        },
+        "unit": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "max",
+        "unit",
+        "ruleId"
+      ],
+      "title": "TimelineDuration",
+      "type": "object"
+    },
+    "TimelineGoal": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "complete",
+          "title": "Kind",
+          "type": "string"
+        },
+        "stages": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 2,
+          "title": "Stages",
+          "type": "array"
+        },
+        "order": {
+          "enum": [
+            "strict",
+            "partial"
+          ],
+          "title": "Order",
+          "type": "string"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "stages",
+        "order",
+        "ruleId"
+      ],
+      "title": "TimelineGoal",
+      "type": "object"
+    },
+    "TimelinePath": {
+      "additionalProperties": false,
+      "properties": {
+        "archetype": {
+          "const": "timeline_path",
+          "title": "Archetype",
+          "type": "string"
+        },
+        "schemaVersion": {
+          "const": 1,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "stages": {
+          "items": {
+            "$ref": "#/$defs/TimelineStage"
+          },
+          "maxItems": 6,
+          "minItems": 4,
+          "title": "Stages",
+          "type": "array"
+        },
+        "timelineRules": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "duration": "#/$defs/TimelineDuration",
+                "one_of": "#/$defs/TimelineBranch",
+                "precedence": "#/$defs/TimelinePrecedence",
+                "prerequisite": "#/$defs/TimelinePrerequisite"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/TimelinePrecedence"
+              },
+              {
+                "$ref": "#/$defs/TimelinePrerequisite"
+              },
+              {
+                "$ref": "#/$defs/TimelineBranch"
+              },
+              {
+                "$ref": "#/$defs/TimelineDuration"
+              }
+            ]
+          },
+          "maxItems": 10,
+          "minItems": 2,
+          "title": "Timelinerules",
+          "type": "array"
+        },
+        "goals": {
+          "items": {
+            "$ref": "#/$defs/TimelineGoal"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Goals",
+          "type": "array"
+        }
+      },
+      "required": [
+        "archetype",
+        "schemaVersion",
+        "stages",
+        "timelineRules",
+        "goals"
+      ],
+      "title": "TimelinePath",
+      "type": "object"
+    },
+    "TimelinePrecedence": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "precedence",
+          "title": "Kind",
+          "type": "string"
+        },
+        "before": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Before",
+          "type": "string"
+        },
+        "after": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "After",
+          "type": "string"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "before",
+        "after",
+        "ruleId"
+      ],
+      "title": "TimelinePrecedence",
+      "type": "object"
+    },
+    "TimelinePrerequisite": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "prerequisite",
+          "title": "Kind",
+          "type": "string"
+        },
+        "stage": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Stage",
+          "type": "string"
+        },
+        "requires": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Requires",
+          "type": "array"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "stage",
+        "requires",
+        "ruleId"
+      ],
+      "title": "TimelinePrerequisite",
+      "type": "object"
+    },
+    "TimelineStage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "duration": {
+          "default": 1,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Duration",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "TimelineStage",
+      "type": "object"
+    },
     "Trigger": {
       "additionalProperties": false,
       "properties": {
@@ -2428,6 +2859,54 @@
         "event"
       ],
       "title": "Trigger",
+      "type": "object"
+    },
+    "ZoneMembership": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "membership",
+          "title": "Kind",
+          "type": "string"
+        },
+        "zone": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Zone",
+          "type": "string"
+        },
+        "requires": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Requires",
+          "type": "array"
+        },
+        "excludes": {
+          "default": [],
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Excludes",
+          "type": "array"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "zone",
+        "requires",
+        "ruleId"
+      ],
+      "title": "ZoneMembership",
       "type": "object"
     }
   },

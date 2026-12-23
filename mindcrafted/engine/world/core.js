@@ -13,9 +13,30 @@
 
   const {resourceBalance} = typeof module !== 'undefined' ? require('./resource-balance.js') : root.MindCraftedWorld;
   const {machineConfiguration} = typeof module !== 'undefined' ? require('./machine-configuration.js') : root.MindCraftedWorld;
+  const {classificationZones} = typeof module !== 'undefined' ? require('./classification-zones.js') : root.MindCraftedWorld;
+  const {timelinePath} = typeof module !== 'undefined' ? require('./timeline-path.js') : root.MindCraftedWorld;
   const {NPCContextSystem} = typeof module !== 'undefined' ? require('./npc-context.js') : root.MindCraftedWorld;
   const {BossSystem} = typeof module !== 'undefined' ? require('./boss-system.js') : root.MindCraftedWorld;
-  const configurationMechanics = {resource_balance: resourceBalance, machine_configuration: machineConfiguration};
+  const configurationMechanics = {resource_balance: resourceBalance, machine_configuration: machineConfiguration,
+    classification_zones: classificationZones, timeline_path: timelinePath};
+  const UNDO_LIMIT = 32;
+  // The editable part of a puzzle: what undo and reset are allowed to change.
+  function editable(p, s) {
+    if (p.archetype === 'node_connect') return {connections: s.connections, selectedNode: s.selectedNode};
+    if (p.archetype === 'classification_zones') return {configuration: s.configuration, carrying: s.carrying};
+    return configurationMechanics[p.archetype] ? {configuration: s.configuration} : null;
+  }
+  function validEditable(p, value) {
+    const m = p.mechanics;
+    if (!value || typeof value !== 'object') return false;
+    if (p.archetype === 'node_connect') return Array.isArray(value.connections) && new Set(value.connections).size === value.connections.length &&
+      value.connections.every(id => m.edges.some(e => e.id === id)) && (value.selectedNode === null || m.nodes.some(n => n.id === value.selectedNode));
+    try {
+      if (p.archetype === 'classification_zones') classificationZones.transition(m, {configuration: value.configuration, carrying: value.carrying}, {type: 'submit'});
+      else configurationMechanics[p.archetype].result(m, value.configuration);
+      return true;
+    } catch (error) { if (!error.message.startsWith('STATE_ERROR:')) throw error; return false; }
+  }
 
   function options(m) {
     const result = Object.create(null);
@@ -73,6 +94,8 @@
       solved: false, attempts: 0, errors: 0, hintsUsed: 0, restarts: 0, correctRoutes: 0, invalidRoutes: 0,
       congestionEvents: 0, solutionTime: 0, elapsed: 0, correctActions: 0, invalidActions: 0, solutionSteps: 0, effect: null,
       ...(p.archetype === 'node_connect' ? {connections: [], selectedNode: null} : {}),
+      ...(p.archetype === 'classification_zones' ? {carrying: null} : {}),
+      ...(p.archetype === 'node_connect' || configurationMechanics[p.archetype] ? {history: []} : {}),
       ...(configurationMechanics[p.archetype] ? {configuration: configurationMechanics[p.archetype].initial(p.mechanics)} : {})};
   }
 
@@ -104,6 +127,7 @@
     message(text) { this.emit('world.message', {text}); }
     quest(puzzleId) { return this.questSystem.forPuzzle(puzzleId); }
     active(puzzleId) { return this.questSystem.active(puzzleId) && this.bossSystem.allowed(puzzleId); }
+    mentor(puzzleId) { return [...this.entities.values()].find(e => e.type === 'npc' && e.puzzleId === puzzleId)?.label || 'tu guía'; }
     currentPuzzle() {
       return [...this.puzzles.values()].reduce((best, p) => distance(this.state.player, this.entities.get(p.world.anchorEntity)) < distance(this.state.player, this.entities.get(best.world.anchorEntity)) ? p : best);
     }
@@ -136,7 +160,7 @@
       const hit = this.blockAt(x, y);
       if (hit) {
         const {p, index} = hit, s = this.state.puzzles[p.id], b = s.blocks[index];
-        if (!this.active(p.id) || s.solved) { this.message('Habla con Luna para activar esta misión.'); return false; }
+        if (!this.active(p.id) || s.solved) { this.message(`Habla con ${this.mentor(p.id)} para activar esta misión.`); return false; }
         if (!this.tileFree(x + dx, y + dy) || this.blockAt(x + dx, y + dy) || p.mechanics.board[b.y + dy]?.[b.x + dx] !== '.') { s.invalidActions++; this.changed(); return false; }
         s.solutionSteps++; s.correctActions++;
         b.x += dx; b.y += dy; this.state.activePuzzle = p.id;
@@ -168,20 +192,39 @@
         return true;
       }
       if (s.solved) { this.message('Este distrito ya está restaurado.'); return false; }
-      if (!this.active(p.id)) { this.message('Luna te espera junto a la consola. Habla con ella primero.'); return false; }
+      if (!this.active(p.id)) { this.message(`${this.mentor(p.id)} te espera junto a la consola. Conversa antes de empezar.`); return false; }
       if (e.type === 'machine_slot' || e.type === 'machine_parameter') {
+        this.remember(p);
         s.configuration = machineConfiguration.transition(p.mechanics, s.configuration, {type: 'control', controlId: e.controlId});
         s.solutionSteps++; s.effect = null;
         const definition = e.type === 'machine_slot' ? p.mechanics.components : p.mechanics.parameters.find(v => v.id === e.controlId).values;
         const option = definition.find(v => v.id === s.configuration[e.controlId]);
         this.message(`${e.label}: ${option?.label || 'sin componente'}. Observa los módulos y activa en la consola.`);
       } else if (e.type === 'resource_load') {
+        this.remember(p);
         s.configuration = configurationMechanics[p.archetype].transition(p.mechanics, s.configuration, {type: 'control', controlId: e.controlId});
         s.solutionSteps++; s.effect = null;
         const target = p.mechanics.targets.find(t => t.id === s.configuration[e.controlId]);
         this.message(`${e.label} → ${target?.label || 'sin asignar'}. Observa los medidores antes de activar.`);
       } else if (e.type === 'resource_target') {
         this.message(`${e.label}: ${p.mechanics.targets.find(t => t.id === e.controlId).kind}. Revisa la carga total y los requisitos en el cuaderno.`);
+      } else if (e.type === 'classification_item' || e.type === 'classification_zone') {
+        const before = {configuration: s.configuration, carrying: s.carrying};
+        const next = classificationZones.transition(p.mechanics, before, {type: 'control', controlId: e.controlId});
+        const held = p.mechanics.items.find(i => i.id === (next.carrying || before.carrying));
+        if (JSON.stringify(next) === JSON.stringify(before)) { this.message(`${e.label}: zona vacía. Trae un objeto y compáralo con el criterio de esta zona.`); return true; }
+        this.remember(p);
+        Object.assign(s, next); s.solutionSteps++; s.effect = null;
+        this.message(next.carrying ? `Llevas «${held.label}». ${held.clue} Acércate a una zona y pulsa E para dejarlo.`
+          : e.type === 'classification_zone' ? `«${held.label}» quedó en ${e.label}. ${Object.values(s.configuration).filter(v => v === null).length || 'Ningún'} objeto(s) por ubicar.`
+          : `«${held.label}» volvió a su lugar.`);
+      } else if (e.type === 'timeline_stage') {
+        const next = timelinePath.transition(p.mechanics, s.configuration, {type: 'control', controlId: e.controlId});
+        if (next.length === s.configuration.length) { this.message(`«${e.label}» ya forma parte del recorrido. Retrocede desde la última etapa con E o deshaz con Z.`); return false; }
+        this.remember(p);
+        const forward = next.length > s.configuration.length;
+        s.configuration = next; s.solutionSteps++; s.effect = null;
+        this.message(forward ? `Paso ${next.length}: «${e.label}». Continúa el proceso o comprueba el recorrido en la consola.` : `Retrocediste: «${e.label}» sale del recorrido.`);
       } else if (e.type === 'console' && configurationMechanics[p.archetype]) {
         s.solutionSteps++;
         this.assess(p, configurationMechanics[p.archetype].result(p.mechanics, s.configuration));
@@ -210,6 +253,7 @@
           const edge = p.mechanics.edges.find(edge => edge.source === s.selectedNode && edge.target === e.controlId);
           if (!edge) { s.invalidActions++; this.message('No hay un enlace físico posible en esa dirección. Elige otro destino o cancela en el origen.'); }
           else {
+            this.remember(p);
             const index = s.connections.indexOf(edge.id), removed = index >= 0;
             if (removed) s.connections.splice(index, 1); else s.connections.push(edge.id);
             this.message(`${s.selectedNode} → ${e.controlId}: ${removed ? 'desconectado' : 'conectado'}. Comprueba las relaciones en la consola.`);
@@ -251,16 +295,45 @@
       }
       if (result.ok) {
         s.solved = true; s.solutionTime = Math.round(s.elapsed);
+        if (s.history) s.history = [];
         this.state.xp += p.success.xp; this.state.inventory.push(p.id + '_energy');
         for (const flag of p.success.setFlags) this.setFlag(flag);
         this.emit('puzzle.solved', {puzzleId: p.id, score: Math.max(.2, 1 - s.errors * .1 - s.hintsUsed * .05), observations: copy(s)});
         this.message('¡Energía restaurada! La compuerta se abrió.');
       } else {
-        this.message(configurationMechanics[p.archetype] ? 'El sistema no arranca. Los indicadores muestran las restricciones incumplidas. Cambia los módulos con E o reinicia con R.' : p.archetype === 'node_connect' ? 'La infraestructura sigue desconectada. Observa los enlaces del último intento y las reglas incumplidas; puedes reconstruir con E o limpiar con R.' : result.congested?.length ? 'Los routers se saturaron: las luces del distrito se apagaron. Reparte la carga.' : 'La energía no llega a destino. Revisa las reglas y vuelve a intentarlo.');
+        this.message(['classification_zones', 'timeline_path'].includes(p.archetype) ? this.failureText(p, result) : configurationMechanics[p.archetype] ? 'El sistema no arranca. Los indicadores muestran las restricciones incumplidas. Cambia los módulos con E o reinicia con R.' : p.archetype === 'node_connect' ? 'La infraestructura sigue desconectada. Observa los enlaces del último intento y las reglas incumplidas; puedes reconstruir con E o limpiar con R.' : result.congested?.length ? 'Los routers se saturaron: las luces del distrito se apagaron. Reparte la carga.' : 'La energía no llega a destino. Revisa las reglas y vuelve a intentarlo.');
         this.emit('puzzle.failed', {puzzleId: p.id, worldEffect: p.failure.worldEffect});
         if (p.failure.autoReset) this.reset(p.id, false);
         if (s.attempts >= 2) this.message(this.npcSystem.build(p,'hint').allowedTexts[0]);
       }
+    }
+    failureText(p, result) {
+      if (p.archetype === 'classification_zones') {
+        if (result.unassigned.length) return `Faltan ${result.unassigned.length} objeto(s) por ubicar. El archivo necesita que todo tenga su lugar.`;
+        const zones = p.mechanics.zones.filter(z => result.affectedZones.includes(z.id)).map(z => z.label).join(', ');
+        return `Hay objetos que no cumplen el criterio de: ${zones}. Compara sus fichas con las reglas del cuaderno.`;
+      }
+      const name = id => p.mechanics.stages.find(s => s.id === id).label, first = result.failures[0];
+      if (first.kind === 'complete') return `El proceso quedó incompleto: faltan ${first.stages.length} etapa(s) por recorrer.`;
+      if (first.kind === 'one_of') return `Elige exactamente un camino entre: ${first.stages.map(name).join(', ')}.`;
+      if (first.kind === 'duration') return 'El recorrido tarda más de lo que el proceso permite. Busca una alternativa más breve.';
+      return `La cadena se cortó en «${name(first.kind === 'precedence' ? first.stages[1] : first.stages[0])}»: algo que necesita aún no había ocurrido.`;
+    }
+    remember(p) {
+      const s = this.state.puzzles[p.id];
+      s.history = [...s.history, copy(editable(p, s))].slice(-UNDO_LIMIT);
+    }
+    canUndo(puzzleId) {
+      const p = this.puzzles.get(puzzleId), s = this.state.puzzles[puzzleId];
+      return !!p && !!s.history?.length && !s.solved && this.active(puzzleId) && !this.state.dialogue;
+    }
+    undo(puzzleId = (this.bossSystem.currentPuzzle() || this.currentPuzzle()).id) {
+      if (!this.canUndo(puzzleId)) return false;
+      const s = this.state.puzzles[puzzleId];
+      Object.assign(s, s.history.pop()); s.effect = null;
+      this.emit('puzzle.undone', {puzzleId});
+      this.message('Deshiciste el último cambio.');
+      this.changed(); return true;
     }
     reset(puzzleId = (this.bossSystem.currentPuzzle() || this.currentPuzzle()).id, manual = true) {
       const p = this.puzzles.get(puzzleId), s = this.state.puzzles[puzzleId];
@@ -268,6 +341,8 @@
       s.sequence = []; s.routes = {}; s.blocks = initialPuzzle(p).blocks;
       if (configurationMechanics[p.archetype]) s.configuration = configurationMechanics[p.archetype].initial(p.mechanics);
       if (p.archetype === 'node_connect') { s.connections = []; s.selectedNode = null; }
+      if (p.archetype === 'classification_zones') s.carrying = null;
+      if (s.history) s.history = [];
       if (manual) { s.restarts++; s.effect = null; }
       if (p.archetype === 'push_blocks') this.state.player = {x: p.world.offset.x + p.mechanics.spawn.x, y: p.world.offset.y + p.mechanics.spawn.y, direction: 'down'};
       this.emit('puzzle.reset', {puzzleId, manual}); this.changed(); return true;
@@ -289,6 +364,20 @@
         const control = s.effect?.failures?.find(f => f.ruleId === rule.id)?.controls[0];
         const label = [...m.slots, ...m.parameters].find(c => c.id === control)?.label || m.slots[0].label;
         return `Inspecciona ${label}; E cambia su configuración. Comprueba esta regla: ${rule.description}`;
+      }
+      if (p.archetype === 'classification_zones') {
+        if (level === 1) return 'Clasificar es comprobar qué características tiene un objeto y qué característica exige cada grupo. El nombre no basta: lee su ficha.';
+        if (level === 2) return 'Empieza por la zona con el criterio más exigente y descarta lo que no lo cumple. Después ubica el resto comparando una característica a la vez.';
+        const item = m.items.find(i => s.effect?.misplaced?.includes(i.id)) || m.items.find(i => s.configuration[i.id] === null) || m.items[0];
+        const rule = p.knowledge.requiredRules.find(r => s.effect?.rules?.[r.id] === false) || p.knowledge.requiredRules[0];
+        return `Vuelve a mirar «${item.label}»: ${item.clue} Compáralo con esta regla: ${rule.description}`;
+      }
+      if (p.archetype === 'timeline_path') {
+        if (level === 1) return 'En un proceso, una etapa solo puede ocurrir cuando ya ocurrió lo que necesita. Pregúntate qué hace posible a cada una.';
+        if (level === 2) return 'Busca la etapa que no depende de ninguna otra y empieza ahí. Después encadena causas y consecuencias hasta el final.';
+        const failed = s.effect?.failures?.[0], label = id => m.stages.find(x => x.id === id).label;
+        const rule = p.knowledge.requiredRules.find(r => r.id === failed?.ruleId) || p.knowledge.requiredRules[0];
+        return `${failed?.stages.length ? `Revisa «${label(failed.stages[0])}». ` : ''}Comprueba esta relación: ${rule.description}`;
       }
       if (p.archetype === 'resource_balance') {
         if (level === 1) return 'Cada carga requiere un tipo de recurso. La capacidad de un receptor se comparte entre todas sus cargas.';
@@ -346,6 +435,10 @@
           try { mechanism.result(p.mechanics, saved.configuration); fresh.configuration = copy(saved.configuration); validConfiguration = true; }
           catch (error) { if (!error.message.startsWith('STATE_ERROR:')) throw error; }
         }
+        if (validConfiguration && p.archetype === 'classification_zones' && validEditable(p, {configuration: fresh.configuration, carrying: saved.carrying})) fresh.carrying = saved.carrying;
+        // Older saves have no history; a damaged one only loses undo, never progress.
+        if (fresh.history && Array.isArray(saved.history) && saved.history.length <= UNDO_LIMIT && saved.history.every(h => validEditable(p, h)))
+          fresh.history = saved.history.map(h => copy(editable(p, h)));
         const result = mechanism ? mechanism.result(p.mechanics, fresh.configuration) : p.archetype === 'node_connect' ? nodeConnectResult(p.mechanics, fresh.connections) : p.archetype === 'route_network' ? networkResult(p.mechanics, fresh.routes) : p.archetype === 'switch_sequence' ? sequenceResult(p.mechanics, fresh.sequence) : blocksResult(p.mechanics, fresh.blocks);
         fresh.solved = saved.solved === true && result.ok && (!mechanism || validConfiguration);
         if (mechanism && validConfiguration && (fresh.solved || (fresh.attempts > 0 && saved.effect && !result.ok))) fresh.effect = result;
@@ -370,6 +463,7 @@
             if (!failure.ok) fresh.effect = {...failure, routes};
           }
         }
+        if (fresh.solved && fresh.history) { fresh.history = []; if ('carrying' in fresh) fresh.carrying = null; }
         this.state.puzzles[p.id] = fresh;
         const q = this.quest(p.id);
         if (raw.quests?.[q.id] === 'active' || fresh.solved) this.state.quests[q.id] = fresh.solved ? 'complete' : 'active';
@@ -420,7 +514,7 @@
     load(engine) { try { const data = JSON.parse(this.storage?.getItem(this.key) || 'null'); return data?.version === 2 && data.hash === this.hash ? engine.restore(data.state) : false; } catch (_) { return false; } }
   }
 
-  const api = {WorldEngine, EventBus, FlagSystem, QuestSystem, DialogueSystem, SaveSystem, directions, sequenceResult, networkResult, blocksResult, nodeConnectResult, resourceBalance, machineConfiguration};
+  const api = {WorldEngine, EventBus, FlagSystem, QuestSystem, DialogueSystem, SaveSystem, directions, sequenceResult, networkResult, blocksResult, nodeConnectResult, resourceBalance, machineConfiguration, classificationZones, timelinePath};
   root.MindCraftedWorld = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window === 'undefined' ? globalThis : window);

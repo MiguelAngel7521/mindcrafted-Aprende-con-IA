@@ -243,6 +243,85 @@ class MachineConfiguration(Data):
     tradeoffs: Annotated[list[ConfigurationTradeoff], Field(max_length=4)] = []
 
 
+class ClassificationItem(Switch):
+    clue: Text
+    properties: Annotated[list[Id], Field(min_length=1, max_length=6)]
+
+
+class ZoneMembership(Data):
+    kind: Literal["membership"]
+    zone: Id
+    requires: Annotated[list[Id], Field(min_length=1, max_length=3)]
+    excludes: Annotated[list[Id], Field(max_length=3)] = []
+    ruleId: Id
+
+
+class AllClassified(Data):
+    kind: Literal["all_classified"]
+    ruleId: Id
+
+
+class ClassificationZones(Data):
+    archetype: Literal["classification_zones"]
+    schemaVersion: Literal[1]
+    properties: Annotated[list[Switch], Field(min_length=2, max_length=10)]
+    items: Annotated[list[ClassificationItem], Field(min_length=3, max_length=6)]
+    zones: Annotated[list[Switch], Field(min_length=2, max_length=4)]
+    classificationRules: Annotated[list[ZoneMembership], Field(min_length=2, max_length=8)]
+    goals: Annotated[list[AllClassified], Field(min_length=1, max_length=1)]
+
+
+class TimelineStage(Switch):
+    optional: bool = False
+    duration: Annotated[int, Field(ge=1, le=100)] = 1
+
+
+class TimelinePrecedence(Data):
+    kind: Literal["precedence"]
+    before: Id
+    after: Id
+    ruleId: Id
+
+
+class TimelinePrerequisite(Data):
+    kind: Literal["prerequisite"]
+    stage: Id
+    requires: Annotated[list[Id], Field(min_length=1, max_length=3)]
+    ruleId: Id
+
+
+class TimelineBranch(Data):
+    kind: Literal["one_of"]
+    stages: Annotated[list[Id], Field(min_length=2, max_length=3)]
+    ruleId: Id
+
+
+class TimelineDuration(Data):
+    kind: Literal["duration"]
+    max: Annotated[int, Field(ge=1, le=600)]
+    unit: Text
+    ruleId: Id
+
+
+TimelineRule = Annotated[Union[TimelinePrecedence, TimelinePrerequisite, TimelineBranch, TimelineDuration],
+                         Field(discriminator="kind")]
+
+
+class TimelineGoal(Data):
+    kind: Literal["complete"]
+    stages: Annotated[list[Id], Field(min_length=2, max_length=6)]
+    order: Literal["strict", "partial"]
+    ruleId: Id
+
+
+class TimelinePath(Data):
+    archetype: Literal["timeline_path"]
+    schemaVersion: Literal[1]
+    stages: Annotated[list[TimelineStage], Field(min_length=4, max_length=6)]
+    timelineRules: Annotated[list[TimelineRule], Field(min_length=2, max_length=10)]
+    goals: Annotated[list[TimelineGoal], Field(min_length=1, max_length=1)]
+
+
 class Block(Point):
     id: Id
     kind: Id
@@ -264,7 +343,8 @@ class Blocks(Data):
     goals: Annotated[list[Goal], Field(min_length=2, max_length=6)]
 
 
-Mechanics = Annotated[Union[Sequence, Network, Blocks, NodeConnect, ResourceBalance, MachineConfiguration], Field(discriminator="archetype")]
+Mechanics = Annotated[Union[Sequence, Network, Blocks, NodeConnect, ResourceBalance, MachineConfiguration,
+                            ClassificationZones, TimelinePath], Field(discriminator="archetype")]
 
 
 class BlueprintPuzzle(Data):
@@ -292,7 +372,7 @@ class Player(Point):
 
 class Entity(Point):
     id: Id
-    type: Literal["npc", "console", "switch", "router", "connection_node", "resource_load", "resource_target", "machine_slot", "machine_parameter", "door", "exit", "goal"]
+    type: Literal["npc", "console", "switch", "router", "connection_node", "resource_load", "resource_target", "machine_slot", "machine_parameter", "classification_item", "classification_zone", "timeline_stage", "door", "exit", "goal"]
     label: Text
     puzzleId: Id | None = None
     controlId: Id | None = None
@@ -368,7 +448,7 @@ class Difficulty(Data):
 
 class Puzzle(BlueprintPuzzle):
     runtime: Literal["world"]
-    archetype: Literal["switch_sequence", "route_network", "push_blocks", "node_connect", "resource_balance", "machine_configuration"]
+    archetype: Literal["switch_sequence", "route_network", "push_blocks", "node_connect", "resource_balance", "machine_configuration", "classification_zones", "timeline_path"]
     mandatory: Literal[True]
     resettable: Literal[True]
     world: Anchor
@@ -391,7 +471,7 @@ class BossCase(Data):
 
 class BossOutput(Data):
     variable: Id
-    kind: Literal["edge_present", "configuration_value"]
+    kind: Literal["edge_present", "configuration_value", "stage_visited"]
     controlId: Id
     cases: Annotated[list[BossCase], Field(min_length=2, max_length=6)]
     ruleId: Id
@@ -433,7 +513,7 @@ class BossContract(Data):
     title: Text
     requiredSkills: Annotated[list[Text], Field(min_length=2, max_length=24)]
     requiredConcepts: Annotated[list[Text], Field(min_length=2, max_length=4)]
-    sharedState: Annotated[list[BossVariable], Field(min_length=1, max_length=3)]
+    sharedState: Annotated[list[BossVariable], Field(max_length=3)]
     failurePolicy: Literal["retry_current", "checkpoint"]
     hintPolicy: Literal["current_phase"]
     completion: BossCompletion

@@ -1,9 +1,11 @@
 """Offline development utilities: no API key, no fabricated AI approval."""
 
 import argparse
+from importlib import import_module
 import json
 from pathlib import Path
 
+from .archetypes import NAMES
 from .world import compile_world
 from .world_demo import SOURCE, boss_blueprint, demo_blueprint
 from .world_package import make_package, quality_gate, render_html
@@ -14,7 +16,7 @@ def main():
     parser.add_argument("command", choices=["demo", "check"])
     parser.add_argument("--output", type=Path, default=Path("output/world-demo"))
     parser.add_argument("--campaign", action="store_true", help="Recorrido continuo de tres regiones con boss de transferencia")
-    parser.add_argument("--archetype", choices=["machine_configuration", "resource_balance", "node_connect", "route_network", "switch_sequence", "push_blocks"], help="Validar o exportar un único arquetipo")
+    parser.add_argument("--archetype", choices=[*NAMES, "route_network", "switch_sequence", "push_blocks"], help="Validar o exportar un único arquetipo")
     parser.add_argument("--pillars", action="store_true", help="Demo integrada de node_connect, resource_balance y machine_configuration")
     parser.add_argument("--selector-demo", action="store_true", help="Seleccionar tres mecánicas por objetivo antes de compilar la demo")
     parser.add_argument("--boss-demo", type=int, choices=[2,3], help="Lecciones previas y un boss compuesto de dos o tres fases")
@@ -71,19 +73,13 @@ def main():
     elif args.pillars:
         from .pillar_demo import SOURCE as source, blueprint
         design = blueprint()
-    elif args.archetype == "machine_configuration":
-        from .machine_configuration_demo import SOURCE as source, blueprint
-        design = blueprint()
-    elif args.archetype == "resource_balance":
-        from .resource_balance_demo import SOURCE as source, blueprint
-        design = blueprint()
-    elif args.archetype == "node_connect":
-        from .node_connect_demo import SOURCE as source, blueprint
-        design = blueprint()
+    elif args.archetype in NAMES:
+        fixture = import_module(f".{args.archetype}_demo", __package__)
+        source, design = fixture.SOURCE, fixture.blueprint()
     else:
         source = SOURCE
         design = demo_blueprint((args.archetype,) if args.archetype else ("route_network", "switch_sequence", "push_blocks"))
-    world = compile_world(design, source, difficulty="hard" if args.selector_demo or args.pillars or args.archetype in ("node_connect", "resource_balance", "machine_configuration") else "normal")
+    world = compile_world(design, source, difficulty="hard" if args.selector_demo or args.pillars or args.archetype in NAMES else "normal")
     package = make_package(world, source, "demo")
     package["developmentDemo"] = True
     package["subtitle"] = "Demo prehecha de desarrollo; sin aprobación de juez IA"

@@ -95,15 +95,9 @@ def solve_blocks(mechanics, budget=180000):
 
 def solve_puzzle(puzzle):
     m = puzzle["mechanics"]
-    if m["archetype"] == "node_connect":
-        from .node_connect import solve
-        return solve(puzzle)
-    if m["archetype"] == "resource_balance":
-        from .resource_balance import solve
-        return solve(puzzle)
-    if m["archetype"] == "machine_configuration":
-        from .machine_configuration import solve
-        return solve(puzzle)
+    from .archetypes import MODULES
+    if m["archetype"] in MODULES:
+        return MODULES[m["archetype"]].solve(puzzle)
     rules = {r["id"] for r in puzzle["knowledge"]["requiredRules"]}
     kind = m["archetype"]
     if kind == "switch_sequence":

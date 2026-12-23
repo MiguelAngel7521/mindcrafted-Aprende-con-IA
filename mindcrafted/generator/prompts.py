@@ -78,8 +78,20 @@ configuración imposible, trivial al azar o fuente sin relaciones suficientes:
 SOURCE_TOO_WEAK_FOR_MACHINE_CONFIGURATION. No inventes máquinas para temas sin configuración.
 Las restricciones académicas deben determinar componentes, compatibilidad, parámetros y metas.
 No enumeres una configuración completa en introduction; hint es solo para el nivel 4.
+classification_zones: taxonomía física. El jugador recoge objetos (items), lee su ficha (clue) y los lleva
+a la zona cuyo criterio cumplen. properties es el catálogo de características académicas; cada item declara
+las suyas y classificationRules indica qué exige (requires) y excluye (excludes) cada zona. Cada item debe
+admitir EXACTAMENTE una zona. clue describe características observables y NUNCA nombra la zona ni la respuesta.
+Máximo 6 items y 4 zonas; goals usa all_classified. Rechaza SOURCE_TOO_WEAK_FOR_CLASSIFICATION_ZONES si el
+material no agrupa elementos en al menos dos categorías.
+timeline_path: proceso causal recorrido en orden sobre el mapa. stages son etapas reales del material (4 a 6),
+con optional para alternativas y duration cuando el material da tiempos. timelineRules: precedence(before/after),
+prerequisite(stage/requires), one_of(stages opcionales) o duration(max/unit). goals usa complete con las etapas
+obligatorias y order strict solo si el material admite un único orden. Cada relación cita su propia evidencia.
+No introduzcas ciclos. Rechaza SOURCE_TOO_WEAK_FOR_TIMELINE_PATH si no hay una cadena de cuatro etapas.
+No enumeres el orden en introduction.
 Los puzzles deben poder reiniciarse y generar una consecuencia visible. El compilador construye puertas.
-La introducción de Luna debe activar la misión y enseñar las reglas sin enumerar la solución.
+La introducción del personaje debe activar la misión y enseñar las reglas sin enumerar la solución.
 La reflexión comenta las consecuencias observadas. Usa español y IDs ASCII cortos (máximo 24 caracteres).
 No inventes evidencia ni cambies el tema educativo para encajar una plantilla.
 """

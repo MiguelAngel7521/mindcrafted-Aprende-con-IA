@@ -91,3 +91,11 @@ One boss encounter per world; sequential phases, finite capacity bindings and th
 three existing archetypes only. No combat/timers, branching phases, arbitrary shared
 expressions or newly invented academic concepts. The read-only blueprint contract
 is ready for controlled generation; real-provider reliability is a separate gate.
+
+## V2.8
+
+- Las cinco mecánicas pueden ser fases. `stage_visited` transmite qué alternativa eligió el
+  alumno en un `timeline_path`.
+- `sharedState` puede estar vacío cuando el material no aporta cantidades que justifiquen una
+  transferencia. En ese caso cada fase debe usar una mecánica distinta. Una variable
+  declarada sin efecto real sigue rechazándose con `BOSS_DECORATIVE_SHARED_STATE`.

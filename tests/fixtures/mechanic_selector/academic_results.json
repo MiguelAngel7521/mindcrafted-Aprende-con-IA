@@ -15,6 +15,8 @@
       "compatibilityCount": 0,
       "configurationCount": 0,
       "quantifiedCapacityCount": 0,
+      "classificationCount": 0,
+      "sequenceCount": 0,
       "featureEvidence": {
         "connection": [
           "relation_12b3d80d2744c227013a01eb",
@@ -22,8 +24,14 @@
         ],
         "resource": [],
         "configuration": [],
-        "quantifiedCapacity": []
+        "quantifiedCapacity": [],
+        "classification": [],
+        "sequence": []
       },
+      "categoryCount": 0,
+      "memberCount": 0,
+      "criterionCount": 0,
+      "sequenceDepth": 0,
       "conceptCount": 4,
       "relationCount": 2,
       "relationIds": [
@@ -80,6 +88,38 @@
         "status": "SOURCE_TOO_WEAK_FOR_MACHINE_CONFIGURATION",
         "relationshipCount": 0,
         "evidenceRelationIds": []
+      },
+      {
+        "archetype": "classification_zones",
+        "eligible": false,
+        "score": 0.0,
+        "reasons": [
+          "0 grounded classification relationships; minimum 2",
+          "4 source endpoints; minimum 3",
+          "2 relationships in objective objective",
+          "objective intent explore: bonus 0.00",
+          "Taxonomy required: 0 categories with 0 members, 0 with a stated reason",
+          "Insufficient structural evidence; no fallback"
+        ],
+        "status": "SOURCE_TOO_WEAK_FOR_CLASSIFICATION_ZONES",
+        "relationshipCount": 0,
+        "evidenceRelationIds": []
+      },
+      {
+        "archetype": "timeline_path",
+        "eligible": false,
+        "score": 0.0,
+        "reasons": [
+          "0 grounded sequence relationships; minimum 2",
+          "4 source endpoints; minimum 3",
+          "2 relationships in objective objective",
+          "objective intent explore: bonus 0.00",
+          "Causal chain required: longest consistent chain has 0 stages; minimum 4",
+          "Insufficient structural evidence; no fallback"
+        ],
+        "status": "SOURCE_TOO_WEAK_FOR_TIMELINE_PATH",
+        "relationshipCount": 0,
+        "evidenceRelationIds": []
       }
     ],
     "eligibleMechanics": [
@@ -107,14 +147,22 @@
       "compatibilityCount": 0,
       "configurationCount": 0,
       "quantifiedCapacityCount": 0,
+      "classificationCount": 0,
+      "sequenceCount": 0,
       "featureEvidence": {
         "connection": [
           "relation_91acd7c55ba6090d1b886151"
         ],
         "resource": [],
         "configuration": [],
-        "quantifiedCapacity": []
+        "quantifiedCapacity": [],
+        "classification": [],
+        "sequence": []
       },
+      "categoryCount": 0,
+      "memberCount": 0,
+      "criterionCount": 0,
+      "sequenceDepth": 0,
       "conceptCount": 2,
       "relationCount": 1,
       "relationIds": [
@@ -170,6 +218,38 @@
         "status": "SOURCE_TOO_WEAK_FOR_MACHINE_CONFIGURATION",
         "relationshipCount": 0,
         "evidenceRelationIds": []
+      },
+      {
+        "archetype": "classification_zones",
+        "eligible": false,
+        "score": 0.0,
+        "reasons": [
+          "0 grounded classification relationships; minimum 2",
+          "2 source endpoints; minimum 3",
+          "1 relationships in objective objective",
+          "objective intent explore: bonus 0.00",
+          "Taxonomy required: 0 categories with 0 members, 0 with a stated reason",
+          "Insufficient structural evidence; no fallback"
+        ],
+        "status": "SOURCE_TOO_WEAK_FOR_CLASSIFICATION_ZONES",
+        "relationshipCount": 0,
+        "evidenceRelationIds": []
+      },
+      {
+        "archetype": "timeline_path",
+        "eligible": false,
+        "score": 0.0,
+        "reasons": [
+          "0 grounded sequence relationships; minimum 2",
+          "2 source endpoints; minimum 3",
+          "1 relationships in objective objective",
+          "objective intent explore: bonus 0.00",
+          "Causal chain required: longest consistent chain has 0 stages; minimum 4",
+          "Insufficient structural evidence; no fallback"
+        ],
+        "status": "SOURCE_TOO_WEAK_FOR_TIMELINE_PATH",
+        "relationshipCount": 0,
+        "evidenceRelationIds": []
       }
     ],
     "eligibleMechanics": [],
@@ -195,14 +275,22 @@
       "compatibilityCount": 0,
       "configurationCount": 0,
       "quantifiedCapacityCount": 0,
+      "classificationCount": 0,
+      "sequenceCount": 0,
       "featureEvidence": {
         "connection": [
           "relation_6e412d672f2ded8d992b19cb"
         ],
         "resource": [],
         "configuration": [],
-        "quantifiedCapacity": []
+        "quantifiedCapacity": [],
+        "classification": [],
+        "sequence": []
       },
+      "categoryCount": 0,
+      "memberCount": 0,
+      "criterionCount": 0,
+      "sequenceDepth": 0,
       "conceptCount": 2,
       "relationCount": 1,
       "relationIds": [
@@ -256,6 +344,38 @@
           "Insufficient structural evidence; no fallback"
         ],
         "status": "SOURCE_TOO_WEAK_FOR_MACHINE_CONFIGURATION",
+        "relationshipCount": 0,
+        "evidenceRelationIds": []
+      },
+      {
+        "archetype": "classification_zones",
+        "eligible": false,
+        "score": 0.0,
+        "reasons": [
+          "0 grounded classification relationships; minimum 2",
+          "2 source endpoints; minimum 3",
+          "1 relationships in objective objective",
+          "objective intent explore: bonus 0.00",
+          "Taxonomy required: 0 categories with 0 members, 0 with a stated reason",
+          "Insufficient structural evidence; no fallback"
+        ],
+        "status": "SOURCE_TOO_WEAK_FOR_CLASSIFICATION_ZONES",
+        "relationshipCount": 0,
+        "evidenceRelationIds": []
+      },
+      {
+        "archetype": "timeline_path",
+        "eligible": false,
+        "score": 0.0,
+        "reasons": [
+          "0 grounded sequence relationships; minimum 2",
+          "2 source endpoints; minimum 3",
+          "1 relationships in objective objective",
+          "objective intent explore: bonus 0.00",
+          "Causal chain required: longest consistent chain has 0 stages; minimum 4",
+          "Insufficient structural evidence; no fallback"
+        ],
+        "status": "SOURCE_TOO_WEAK_FOR_TIMELINE_PATH",
         "relationshipCount": 0,
         "evidenceRelationIds": []
       }

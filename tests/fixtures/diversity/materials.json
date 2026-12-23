@@ -1,0 +1,177 @@
+[
+ {
+  "id": "reinos",
+  "subject": "biología",
+  "source": "El pino es un tipo de planta porque produce su alimento con luz.\nEl musgo es un tipo de planta porque realiza fotosíntesis aunque no tenga flores.\nLa levadura es un tipo de hongo porque absorbe nutrientes del medio.\nEl champiñón es un tipo de hongo porque descompone materia orgánica.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "classification_zones"
+ },
+ {
+  "id": "estados_materia",
+  "subject": "física",
+  "source": "Sólidos: hielo, hierro y cuarzo\nLíquidos: agua, aceite y mercurio\nGases: vapor, oxígeno y helio\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "classification_zones"
+ },
+ {
+  "id": "normas_juridicas",
+  "subject": "derecho",
+  "source": "La Constitución pertenece al derecho público.\nEl Código Penal pertenece al derecho público.\nEl contrato de compraventa pertenece al derecho privado.\nEl testamento pertenece al derecho privado.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "classification_zones"
+ },
+ {
+  "id": "memory_types",
+  "subject": "computing",
+  "source": "A register is a type of volatile memory because it loses its data without power.\nRAM is a type of volatile memory because it needs constant power.\nFlash is a type of persistent memory because it keeps data when switched off.\nA magnetic disk is a type of persistent memory because it keeps data without power.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "classification_zones"
+ },
+ {
+  "id": "triangulos",
+  "subject": "matemáticas",
+  "source": "Los polígonos regulares incluyen a triángulo equilátero, cuadrado y pentágono regular.\nLos polígonos irregulares incluyen a rectángulo alargado, trapecio y triángulo escaleno.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "classification_zones"
+ },
+ {
+  "id": "mitosis",
+  "subject": "biología",
+  "source": "La profase ocurre antes de la metafase.\nLa metafase ocurre antes de la anafase.\nLa anafase ocurre antes de la telofase.\nLa telofase da paso a la citocinesis.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "timeline_path"
+ },
+ {
+  "id": "revolucion",
+  "subject": "historia",
+  "source": "La convocatoria de los Estados Generales ocurre antes de la toma de la Bastilla.\nLa toma de la Bastilla precede a la Declaración de los Derechos del Hombre.\nLa Declaración de los Derechos del Hombre precede a la proclamación de la República.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "timeline_path"
+ },
+ {
+  "id": "compilador",
+  "subject": "computación",
+  "source": "Etapas de un compilador:\n1. Análisis léxico\n2. Análisis sintáctico\n3. Análisis semántico\n4. Generación de código\n5. Optimización\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "timeline_path"
+ },
+ {
+  "id": "scientific_method",
+  "subject": "science",
+  "source": "The observation leads to the question.\nThe question leads to the hypothesis.\nThe hypothesis is followed by the experiment.\nThe experiment is followed by the conclusion.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "timeline_path"
+ },
+ {
+  "id": "digestion",
+  "subject": "biología",
+  "source": "Primero se mastica el alimento, luego se traga el bolo, después actúa el estómago y finalmente se absorben los nutrientes.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "timeline_path"
+ },
+ {
+  "id": "capas_red",
+  "subject": "redes",
+  "source": "El navegador depende del protocolo HTTP.\nEl protocolo HTTP depende del protocolo TCP.\nEl protocolo TCP depende del protocolo IP.\nEl protocolo IP depende del enlace físico.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "node_connect"
+ },
+ {
+  "id": "ecosistema",
+  "subject": "ecología",
+  "source": "El conejo necesita la hierba.\nEl zorro necesita al conejo.\nLa hierba necesita la luz solar.\nEl descomponedor extrae nutrientes del zorro.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "node_connect"
+ },
+ {
+  "id": "neural",
+  "subject": "computing",
+  "source": "The encoder receives the image.\nThe encoder produces the feature map.\nThe decoder receives the feature map.\nThe decoder produces the mask.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "node_connect"
+ },
+ {
+  "id": "causas_guerra",
+  "subject": "historia",
+  "source": "La alianza militar impulsa la escalada.\nEl nacionalismo impulsa la alianza militar.\nLa crisis diplomática requiere la mediación.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "node_connect"
+ },
+ {
+  "id": "planificacion_cpu",
+  "subject": "sistemas operativos",
+  "source": "La carga de compilación requiere 4 unidades de capacidad del ejecutor.\nLa carga de copia requiere 2 unidades de capacidad del ejecutor.\nEl ejecutor rápido no debe superar una capacidad de 6 unidades de carga.\nEl ejecutor lento no debe superar una capacidad de 3 unidades de carga.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "resource_balance"
+ },
+ {
+  "id": "presupuesto_hogar",
+  "subject": "economía",
+  "source": "El recurso de alimentación consume 3 partes del presupuesto mensual.\nEl recurso de transporte consume 2 partes del presupuesto mensual.\nEl presupuesto mensual no debe superar 8 partes de recurso.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "resource_balance"
+ },
+ {
+  "id": "electric_load",
+  "subject": "physics",
+  "source": "The heater load requires 5 units of circuit capacity.\nThe lamp load requires 1 unit of circuit capacity.\nThe kitchen circuit cannot exceed a capacity of 6 load units.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "resource_balance"
+ },
+ {
+  "id": "base_datos",
+  "subject": "bases de datos",
+  "source": "El modo transaccional requiere el módulo de bitácora.\nEl módulo de bitácora requiere el parámetro de sincronización.\nEl módulo de caché es incompatible con el modo estricto.\nEl componente de réplica depende del modo transaccional.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "machine_configuration"
+ },
+ {
+  "id": "camera",
+  "subject": "photography",
+  "source": "The night mode requires the tripod module.\nThe tripod module requires the timer parameter.\nThe flash component is incompatible with the night mode.\nThe timer parameter depends on the manual mode.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "machine_configuration"
+ },
+ {
+  "id": "laboratorio",
+  "subject": "química",
+  "source": "El modo de destilación requiere el componente refrigerante.\nEl componente refrigerante requiere el parámetro de flujo.\nEl módulo de vacío es incompatible con el modo abierto.\n",
+  "expectedStatus": "SELECTED",
+  "expectedMechanic": "machine_configuration"
+ },
+ {
+  "id": "poesia",
+  "subject": "literatura",
+  "source": "El poema evoca la tarde y el silencio.\nLa voz se apaga despacio.\n",
+  "expectedStatus": "NO_ELIGIBLE_MECHANIC",
+  "expectedMechanic": null
+ },
+ {
+  "id": "dos_etapas",
+  "subject": "historia",
+  "source": "La imprenta ocurre antes de la Reforma.\nLa brújula mejora los viajes largos.\n",
+  "expectedStatus": "NO_ELIGIBLE_MECHANIC",
+  "expectedMechanic": null
+ },
+ {
+  "id": "un_solo_grupo",
+  "subject": "biología",
+  "source": "El perro es un tipo de mamífero.\nEl gato es un tipo de mamífero.\n",
+  "expectedStatus": "NO_ELIGIBLE_MECHANIC",
+  "expectedMechanic": null
+ },
+ {
+  "id": "orden_contradictorio",
+  "subject": "historia",
+  "source": "La siembra ocurre antes de la cosecha.\nLa cosecha ocurre antes de la venta.\nLa venta ocurre antes de la siembra.\nLa siembra ocurre antes del riego.\n",
+  "expectedStatus": "NO_ELIGIBLE_MECHANIC",
+  "expectedMechanic": null
+ },
+ {
+  "id": "ambiguo",
+  "subject": "sistemas",
+  "source": "El modo de carga requiere una capacidad de cuatro unidades.\nEl parámetro de recurso requiere un presupuesto de ocho unidades.\n",
+  "expectedStatus": "AMBIGUOUS_MECHANIC_SELECTION",
+  "expectedMechanic": null
+ }
+]

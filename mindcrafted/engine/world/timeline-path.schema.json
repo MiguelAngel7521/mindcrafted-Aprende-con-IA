@@ -1,0 +1,288 @@
+{
+  "$defs": {
+    "TimelineBranch": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "one_of",
+          "title": "Kind",
+          "type": "string"
+        },
+        "stages": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 2,
+          "title": "Stages",
+          "type": "array"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "stages",
+        "ruleId"
+      ],
+      "title": "TimelineBranch",
+      "type": "object"
+    },
+    "TimelineDuration": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "duration",
+          "title": "Kind",
+          "type": "string"
+        },
+        "max": {
+          "maximum": 600,
+          "minimum": 1,
+          "title": "Max",
+          "type": "integer"
+        },
+        "unit": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "max",
+        "unit",
+        "ruleId"
+      ],
+      "title": "TimelineDuration",
+      "type": "object"
+    },
+    "TimelineGoal": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "complete",
+          "title": "Kind",
+          "type": "string"
+        },
+        "stages": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 2,
+          "title": "Stages",
+          "type": "array"
+        },
+        "order": {
+          "enum": [
+            "strict",
+            "partial"
+          ],
+          "title": "Order",
+          "type": "string"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "stages",
+        "order",
+        "ruleId"
+      ],
+      "title": "TimelineGoal",
+      "type": "object"
+    },
+    "TimelinePrecedence": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "precedence",
+          "title": "Kind",
+          "type": "string"
+        },
+        "before": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Before",
+          "type": "string"
+        },
+        "after": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "After",
+          "type": "string"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "before",
+        "after",
+        "ruleId"
+      ],
+      "title": "TimelinePrecedence",
+      "type": "object"
+    },
+    "TimelinePrerequisite": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "prerequisite",
+          "title": "Kind",
+          "type": "string"
+        },
+        "stage": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Stage",
+          "type": "string"
+        },
+        "requires": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Requires",
+          "type": "array"
+        },
+        "ruleId": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Ruleid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "stage",
+        "requires",
+        "ruleId"
+      ],
+      "title": "TimelinePrerequisite",
+      "type": "object"
+    },
+    "TimelineStage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
+        "duration": {
+          "default": 1,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Duration",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "TimelineStage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "archetype": {
+      "const": "timeline_path",
+      "title": "Archetype",
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1,
+      "title": "Schemaversion",
+      "type": "integer"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/TimelineStage"
+      },
+      "maxItems": 6,
+      "minItems": 4,
+      "title": "Stages",
+      "type": "array"
+    },
+    "timelineRules": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "duration": "#/$defs/TimelineDuration",
+            "one_of": "#/$defs/TimelineBranch",
+            "precedence": "#/$defs/TimelinePrecedence",
+            "prerequisite": "#/$defs/TimelinePrerequisite"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/TimelinePrecedence"
+          },
+          {
+            "$ref": "#/$defs/TimelinePrerequisite"
+          },
+          {
+            "$ref": "#/$defs/TimelineBranch"
+          },
+          {
+            "$ref": "#/$defs/TimelineDuration"
+          }
+        ]
+      },
+      "maxItems": 10,
+      "minItems": 2,
+      "title": "Timelinerules",
+      "type": "array"
+    },
+    "goals": {
+      "items": {
+        "$ref": "#/$defs/TimelineGoal"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "title": "Goals",
+      "type": "array"
+    }
+  },
+  "required": [
+    "archetype",
+    "schemaVersion",
+    "stages",
+    "timelineRules",
+    "goals"
+  ],
+  "title": "TimelinePath",
+  "type": "object"
+}

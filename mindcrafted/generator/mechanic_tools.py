@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .knowledge_features import LearningObjective, build_structure_graph
+from .knowledge_features import INTENTS, LearningObjective, build_structure_graph
 from .mechanic_selector import MechanicSelector, PROFILE_BY_ID
 
 
@@ -12,7 +12,7 @@ def main(argv=None):
     parser.add_argument('source', type=Path)
     parser.add_argument('--objective', required=True)
     parser.add_argument('--objective-id', default='material')
-    parser.add_argument('--intent', choices=['explore','connect','distribute','configure'], default='explore')
+    parser.add_argument('--intent', choices=INTENTS, default='explore')
     parser.add_argument('--relation', action='append', help='Scope to explicit relation IDs; repeat as needed')
     parser.add_argument('--mode', choices=['AUTO', *PROFILE_BY_ID], default='AUTO')
     parser.add_argument('--output', type=Path, required=True)
